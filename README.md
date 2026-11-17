@@ -44,7 +44,9 @@ Plain words must all match. Accents and case are ignored.
 
 ## Where things are kept
 
-Everything the app writes is under `%LOCALAPPDATA%\MboxViewer\`:
+Everything the installed app writes is under `%LOCALAPPDATA%\MboxViewer\`. The portable exe uses a
+`MboxViewerData` folder beside itself instead, so keep it somewhere with room for the index and
+outside a synced folder.
 
 - `index.db` — the search index. It holds the text of your mail and runs to a few gigabytes for a
   large archive. Move it under **Settings → Index location**; encrypt it under **Settings →
@@ -72,8 +74,11 @@ npm test
 npm run dist
 ```
 
-`npm run dist` writes the installer to `release/`. It is unsigned, so Windows SmartScreen will ask
-before running it the first time.
+`npm run dist` writes two files to `release/`: the installer (`Mbox Viewer Setup <version>.exe`) and
+a portable exe (`Mbox Viewer Portable <version>.exe`) that runs without installing. Both are
+unsigned, so Windows SmartScreen will ask before running them the first time. The portable exe
+unpacks itself to a temporary folder on each launch, so it starts more slowly than the installed
+app.
 
 Other scripts:
 

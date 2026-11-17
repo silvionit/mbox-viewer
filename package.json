@@ -46,9 +46,13 @@
     ],
     "win": {
       "target": [
-        "nsis"
+        "nsis",
+        "portable"
       ],
       "icon": "build/icon.ico"
+    },
+    "portable": {
+      "artifactName": "Mbox Viewer Portable ${version}.exe"
     },
     "nsis": {
       "oneClick": false,

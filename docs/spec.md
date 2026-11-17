@@ -37,7 +37,9 @@ Consequences of these inputs:
 - **Parsing:** a custom streaming mbox splitter in a worker thread; `mailparser` for MIME.
 - **List rendering:** virtualised (only visible rows are in the DOM).
 - **Tests:** Vitest.
-- **Packaging:** `electron-builder`, NSIS installer, x64.
+- **Packaging:** `electron-builder`, x64: an NSIS installer and a portable single exe. The portable
+  exe keeps its index and settings in `MboxViewerData` beside itself rather than in
+  `%LOCALAPPDATA%`.
 
 Process layout: the renderer has no Node access (`contextIsolation` on, `nodeIntegration` off).
 All file and database work happens in the main process and worker threads behind a typed IPC API.

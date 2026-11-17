@@ -9,7 +9,9 @@ const isDev = !!process.env.ELECTRON_RENDERER_URL;
 
 // Everything the app writes lives under %LOCALAPPDATA%: the index runs to gigabytes and must not
 // sit in a roaming profile or a synced folder.
-const baseDir = process.env.MBOXVIEWER_HOME || path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local"), "MboxViewer");
+// The portable build keeps its data in a folder beside the exe instead, so it leaves nothing behind.
+const portableDir = process.env.PORTABLE_EXECUTABLE_DIR;
+const baseDir = process.env.MBOXVIEWER_HOME || (portableDir && path.join(portableDir, "MboxViewerData")) || path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local"), "MboxViewer");
 fs.mkdirSync(baseDir, { recursive: true });
 app.setPath("userData", path.join(baseDir, "app"));
 

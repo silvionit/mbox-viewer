@@ -1,0 +1,97 @@
+// Draws the app icon (an envelope on a blue tile) and writes build/icon.ico and build/icon.png.
+// No image library: shapes are signed-distance functions, supersampled for smooth edges.
+import fs from "node:fs";
+import zlib from "node:zlib";
+
+const S = 256;
+const SS = 4;
+
+const roundRect = (x, y, x0, y0, x1, y1, r) => {
+  const cx = Math.max(x0 + r - x, 0, x - (x1 - r));
+  const cy = Math.max(y0 + r - y, 0, y - (y1 - r));
+  return Math.hypot(cx, cy) - r;
+};
+const segment = (x, y, ax, ay, bx, by) => {
+  const px = x - ax, py = y - ay, dx = bx - ax, dy = by - ay;
+  const t = Math.max(0, Math.min(1, (px * dx + py * dy) / (dx * dx + dy * dy)));
+  return Math.hypot(px - dx * t, py - dy * t);
+};
+
+const BLUE = [31, 111, 235];
+const WHITE = [255, 255, 255];
+
+function sample(x, y) {
+  if (roundRect(x, y, 8, 8, 248, 248, 54) > 0) return null;
+  const inEnvelope = roundRect(x, y, 50, 78, 206, 180, 12) <= 0;
+  if (!inEnvelope) return BLUE;
+  const flap = Math.min(segment(x, y, 56, 86, 128, 140, 0), segment(x, y, 128, 140, 200, 86));
+  return flap <= 5.5 ? BLUE : WHITE;
+}
+
+const px = Buffer.alloc(S * S * 4);
+for (let y = 0; y < S; y++) {
+  for (let x = 0; x < S; x++) {
+    let r = 0, g = 0, b = 0, a = 0;
+    for (let sy = 0; sy < SS; sy++) {
+      for (let sx = 0; sx < SS; sx++) {
+        const c = sample(x + (sx + 0.5) / SS, y + (sy + 0.5) / SS);
+        if (c) {
+          r += c[0]; g += c[1]; b += c[2]; a++;
+        }
+      }
+    }
+    const i = (y * S + x) * 4;
+    if (a) {
+      px[i] = Math.round(r / a); px[i + 1] = Math.round(g / a); px[i + 2] = Math.round(b / a);
+      px[i + 3] = Math.round((a / (SS * SS)) * 255);
+    }
+  }
+}
+
+const crcTable = Array.from({ length: 256 }, (_, n) => {
+  let c = n;
+  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+  return c >>> 0;
+});
+const crc = (buf) => {
+  let c = 0xffffffff;
+  for (const b of buf) c = crcTable[(c ^ b) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+};
+const chunk = (type, data) => {
+  const len = Buffer.alloc(4);
+  len.writeUInt32BE(data.length);
+  const body = Buffer.concat([Buffer.from(type), data]);
+  const sum = Buffer.alloc(4);
+  sum.writeUInt32BE(crc(body));
+  return Buffer.concat([len, body, sum]);
+};
+
+const raw = Buffer.alloc((S * 4 + 1) * S);
+for (let y = 0; y < S; y++) px.copy(raw, y * (S * 4 + 1) + 1, y * S * 4, (y + 1) * S * 4);
+const ihdr = Buffer.alloc(13);
+ihdr.writeUInt32BE(S, 0);
+ihdr.writeUInt32BE(S, 4);
+ihdr[8] = 8;
+ihdr[9] = 6;
+const png = Buffer.concat([
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+  chunk("IHDR", ihdr),
+  chunk("IDAT", zlib.deflateSync(raw, { level: 9 })),
+  chunk("IEND", Buffer.alloc(0)),
+]);
+
+const ico = Buffer.alloc(22);
+ico.writeUInt16LE(1, 2); // type: icon
+ico.writeUInt16LE(1, 4); // one image
+ico[6] = 0; // 256 wide
+ico[7] = 0; // 256 high
+ico.writeUInt16LE(1, 10); // planes
+ico.writeUInt16LE(32, 12); // bits per pixel
+ico.writeUInt32LE(png.length, 14);
+ico.writeUInt32LE(22, 18);
+
+fs.mkdirSync("build", { recursive: true });
+fs.writeFileSync("build/icon.png", png);
+fs.writeFileSync("build/icon.ico", Buffer.concat([ico, png]));
+console.log("build/icon.ico", png.length, "bytes");

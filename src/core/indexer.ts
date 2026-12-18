@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { ContactWriter } from "./contacts";
 import type { DB } from "./db";
 import { RawMessage, splitMbox } from "./mbox";
 import { Summary, stripEnvelope, summarise } from "./message";
@@ -99,8 +100,11 @@ export class Indexer {
   private folderCounts = new Map<number, number>();
   private threads = new Map<string, number>();
 
+  private contacts: ContactWriter;
+
   constructor(private db: DB) {
     this.stmt = this.prepare();
+    this.contacts = new ContactWriter(db);
   }
 
   private prepare() {
@@ -242,6 +246,7 @@ export class Indexer {
       const at = s.from.address.lastIndexOf("@");
       st.upsertSender.run(s.from.address, s.from.name, at === -1 ? "" : s.from.address.slice(at + 1), s.date, s.date);
     }
+    if (!dup) this.contacts.add(id, s.date, s.from, s.to, s.cc, s.text);
     return [...target];
   }
 

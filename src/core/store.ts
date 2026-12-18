@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { companyFromDomain, scheduleContactsRebuild } from "./contacts";
 import type { DB } from "./db";
 import { readRange } from "./mbox";
 import { extractPart, rawText, render, stripEnvelope } from "./message";
@@ -7,6 +8,8 @@ import { ParsedQuery, parseQuery } from "./query";
 import type {
   AttachmentQuery,
   AttachmentRow,
+  ContactQuery,
+  ContactRow,
   ErrorRow,
   ExportTarget,
   FolderRow,
@@ -51,6 +54,37 @@ function toRow(r: any): MessageRow {
     starred: !!r.starred,
     threadCount: r.threadCount ?? 1,
     match: r.match ?? null,
+  };
+}
+
+function json<T>(s: string | null | undefined, fallback: T): T {
+  try {
+    return s ? (JSON.parse(s) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function contactRow(r: any): ContactRow {
+  const aiPhones = json<string[]>(r.ai_phones, []);
+  const phones = [...aiPhones, ...json<string[]>(r.phones, []).filter((p) => !aiPhones.includes(p))];
+  const fromAi = !!(r.ai_title || r.ai_company || aiPhones.length);
+  return {
+    addr: r.addr,
+    name: r.ai_name || r.name,
+    domain: r.domain,
+    company: r.ai_company || r.company || companyFromDomain(r.domain),
+    title: r.ai_title || r.title,
+    phones,
+    websites: json<string[]>(r.websites, []),
+    fromCount: r.from_count,
+    toCount: r.to_count,
+    firstDate: r.first_date,
+    lastDate: r.last_date,
+    automated: !!r.automated,
+    detailsMessageId: fromAi ? r.ai_message_id : r.sig_message_id,
+    detailsDate: fromAi ? r.ai_date : r.sig_date,
+    detailsFromAi: fromAi,
   };
 }
 
@@ -156,6 +190,7 @@ export class Store {
         FROM message WHERE dup_of IS NULL AND from_addr <> '' GROUP BY from_addr;
       DROP TABLE temp.del; DROP TABLE temp.canon;
     `);
+    scheduleContactsRebuild(db);
     this.totalKey = "";
   }
 
@@ -453,6 +488,125 @@ export class Store {
     const size = fs.statSync(file).size;
     const start = e.kind === "dir" ? 0 : e.offset;
     return rawText(readRange(file, start, Math.max(0, Math.min(limit, size - start)))).text;
+  }
+
+  // ------------------------------------------------------------ contacts
+
+  private contactWhere(q: Partial<ContactQuery>): { where: string; params: (string | number)[] } {
+    const where: string[] = [];
+    const params: (string | number)[] = [];
+    const s = (q.search ?? "").trim();
+    if (s) {
+      where.push("(c.addr LIKE ? ESCAPE '\\' OR c.name LIKE ? ESCAPE '\\' OR c.company LIKE ? ESCAPE '\\' OR a.company LIKE ? ESCAPE '\\' OR c.title LIKE ? ESCAPE '\\' OR a.title LIKE ? ESCAPE '\\')");
+      params.push(...Array(6).fill(like(s)));
+    }
+    if (q.domain) {
+      where.push("c.domain = ?");
+      params.push(q.domain.toLowerCase().replace(/^@/, ""));
+    }
+    if (q.filter === "written") where.push("c.to_count > 0 AND c.automated = 0");
+    else if (q.filter === "phone") where.push("(c.phones <> '[]' OR (a.phones IS NOT NULL AND a.phones <> '[]'))");
+    else if (q.filter !== "all") where.push("c.automated = 0");
+    return { where: where.length ? "WHERE " + where.join(" AND ") : "", params };
+  }
+
+  listContacts(q: ContactQuery): Paged<ContactRow> {
+    const { where, params } = this.contactWhere(q);
+    const dir = q.dir === "asc" ? "ASC" : "DESC";
+    const order =
+      {
+        name: "(CASE WHEN COALESCE(NULLIF(a.name, ''), c.name) = '' THEN c.addr ELSE COALESCE(NULLIF(a.name, ''), c.name) END) COLLATE NOCASE",
+        company: "COALESCE(NULLIF(a.company, ''), NULLIF(c.company, ''), c.domain) COLLATE NOCASE",
+        messages: "(c.from_count + c.to_count)",
+        last: "c.last_date",
+      }[q.sort] ?? "(c.from_count + c.to_count)";
+    const from = "contact c LEFT JOIN contact_ai a ON a.addr = c.addr";
+    const total = this.db.prepare(`SELECT COUNT(*) FROM ${from} ${where}`).pluck().get(...params) as number;
+    const rows = this.db
+      .prepare(`SELECT c.*, a.name AS ai_name, a.title AS ai_title, a.company AS ai_company, a.phones AS ai_phones, a.message_id AS ai_message_id, a.date AS ai_date
+                FROM ${from} ${where} ORDER BY ${order} ${dir}, c.addr LIMIT ? OFFSET ?`)
+      .all(...params, q.limit, q.offset) as any[];
+    return { total, rows: rows.map(contactRow) };
+  }
+
+  contactsCsv(q: Partial<ContactQuery>): string {
+    const all = this.listContacts({ search: "", filter: "people", sort: "messages", dir: "desc", ...q, offset: 0, limit: 1_000_000 } as ContactQuery).rows;
+    const cell = (v: string | number | null) => {
+      const s = v === null ? "" : String(v);
+      return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+    const day = (t: number | null) => (t ? new Date(t).toISOString().slice(0, 10) : "");
+    const lines = [["Name", "Email", "Company", "Title", "Phones", "Websites", "Sent you", "You sent", "First", "Last", "Details from"].join(",")];
+    for (const c of all) {
+      lines.push([c.name, c.addr, c.company, c.title, c.phones.join("; "), c.websites.join("; "), c.fromCount, c.toCount, day(c.firstDate), day(c.lastDate), day(c.detailsDate)].map(cell).join(","));
+    }
+    return "\uFEFF" + lines.join("\r\n") + "\r\n";
+  }
+
+  contactsStatus(): { total: number; building: boolean } {
+    const total = this.db.prepare("SELECT COUNT(*) FROM contact").pluck().get() as number;
+    const upto = this.db.prepare("SELECT value FROM setting WHERE key = 'contacts_upto'").pluck().get() as string | undefined;
+    return { total, building: Number(upto ?? -1) >= 0 };
+  }
+
+  // ------------------------------------------------------------ for the AI tools
+
+  /** Counts for a search, optionally grouped. */
+  aggregate(search: string, groupBy: "" | "sender" | "domain" | "year" | "month" | "label", limit = 50): { total: number; groups: { key: string; count: number }[] } {
+    const b = this.build({ scope: { kind: "all" }, search, sort: "date", dir: "desc", threaded: false, offset: 0, limit: 1 });
+    const whereSql = b.where.length ? "WHERE " + b.where.join(" AND ") : "";
+    const total = this.db.prepare(`SELECT COUNT(*) FROM ${b.from} ${whereSql}`).pluck().get(...b.params) as number;
+    if (!groupBy) return { total, groups: [] };
+    const key = {
+      sender: "m.from_addr",
+      domain: "lower(substr(m.from_addr, instr(m.from_addr, '@') + 1))",
+      year: "strftime('%Y', m.date / 1000, 'unixepoch')",
+      month: "strftime('%Y-%m', m.date / 1000, 'unixepoch')",
+      label: "f.full_name",
+    }[groupBy];
+    const join = groupBy === "label" ? " JOIN message_folder mf ON mf.message_id = m.id JOIN folder f ON f.id = mf.folder_id AND f.kind <> 'all'" : "";
+    const order = groupBy === "year" || groupBy === "month" ? "key DESC" : "count DESC";
+    const groups = this.db
+      .prepare(`SELECT ${key} AS key, COUNT(*) AS count FROM ${b.from}${join} ${whereSql} GROUP BY key ORDER BY ${order} LIMIT ?`)
+      .all(...b.params, limit) as { key: string; count: number }[];
+    return { total, groups: groups.map((g) => ({ key: g.key ?? "(none)", count: g.count })) };
+  }
+
+  /** Ids matching a search after a cursor, in id order, duplicates left out. For scans. */
+  scanIds(search: string, afterId: number, limit: number): number[] {
+    const b = this.build({ scope: { kind: "all" }, search, sort: "date", dir: "desc", threaded: false, offset: 0, limit: 1 });
+    const where = [...b.where, "m.id > ?"];
+    return this.db.prepare(`SELECT m.id FROM ${b.from} WHERE ${where.join(" AND ")} ORDER BY m.id LIMIT ?`).pluck().all(...b.params, afterId, limit) as number[];
+  }
+
+  scanCount(search: string): number {
+    return this.aggregate(search, "").total;
+  }
+
+  /** Indexed text of messages for a scan: headers and body, from the index rather than the mbox. */
+  scanTexts(ids: number[], maxChars: number): { id: number; date: number | null; from: string; to: string; subject: string; text: string }[] {
+    const st = this.db.prepare(
+      `SELECT m.id, m.date, m.from_name AS fromName, m.from_addr AS fromAddr, m.to_text AS toText, m.subject, f.body
+       FROM message m LEFT JOIN message_fts f ON f.rowid = m.id WHERE m.id = ?`,
+    );
+    return ids.map((id) => {
+      const r = st.get(id) as any;
+      const from = r.fromName ? `${r.fromName} <${r.fromAddr}>` : r.fromAddr;
+      return { id, date: r.date, from, to: String(r.toText).slice(0, 300), subject: r.subject, text: String(r.body ?? "").slice(0, maxChars) };
+    });
+  }
+
+  /** People the owner has written to, with their latest messages, for AI enrichment. */
+  enrichTargets(afterAddr: string, limit: number): { addr: string; name: string; messageIds: number[] }[] {
+    const people = this.db
+      .prepare("SELECT addr, name FROM contact WHERE to_count > 0 AND from_count > 0 AND automated = 0 AND addr > ? ORDER BY addr LIMIT ?")
+      .all(afterAddr, limit) as { addr: string; name: string }[];
+    const latest = this.db.prepare("SELECT id FROM message WHERE from_addr = ? COLLATE NOCASE AND dup_of IS NULL ORDER BY date DESC LIMIT 2").pluck();
+    return people.map((p) => ({ ...p, messageIds: latest.all(p.addr) as number[] }));
+  }
+
+  enrichCount(): number {
+    return this.db.prepare("SELECT COUNT(*) FROM contact WHERE to_count > 0 AND from_count > 0 AND automated = 0").pluck().get() as number;
   }
 
   // ------------------------------------------------------------ stars, tags, saved searches

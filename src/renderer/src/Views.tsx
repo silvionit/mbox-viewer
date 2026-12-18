@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import type { AttachmentKind, AttachmentQuery, AttachmentRow, ErrorRow, SenderQuery, SenderRow } from "../../shared/types";
+import type { AttachmentKind, AttachmentQuery, AttachmentRow, ContactQuery, ContactRow, ErrorRow, SenderQuery, SenderRow } from "../../shared/types";
 import { api } from "./api";
 import { Icon, VirtualList, usePaged } from "./ui";
 import { bytes, num, shortDate } from "./util";
@@ -206,6 +206,137 @@ export function SendersView({ onPick, refresh }: { onPick: (key: string) => void
                 <span className="dim">
                   {s.firstDate ? new Date(s.firstDate).getFullYear() : ""}
                   {s.lastDate && s.firstDate && new Date(s.lastDate).getFullYear() !== new Date(s.firstDate).getFullYear() ? `–${new Date(s.lastDate).getFullYear()}` : ""}
+                </span>
+              </div>
+            );
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- contacts
+
+export function ContactsView({ refresh, onPick, onOpenMessage, notify, fail }: { refresh: number; onPick: (addr: string) => void; onOpenMessage: (id: number) => void; notify: (t: string) => void; fail: (e: unknown) => void }) {
+  const [filter, setFilter] = useState<ContactQuery["filter"]>("people");
+  const [search, setSearch] = useState("");
+  const [sort, setSort] = useState<ContactQuery["sort"]>("messages");
+  const [dir, setDir] = useState<"asc" | "desc">("desc");
+  const [status, setStatus] = useState<{ total: number; building: boolean } | null>(null);
+  const q = useDebounced(search);
+  const key = JSON.stringify([filter, q, sort, dir]);
+  const fetch = useCallback((offset: number, limit: number) => api.listContacts({ filter, search: q, sort, dir, offset, limit }), [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { total, ready, get, onRange, reload } = usePaged<ContactRow>(fetch, key);
+  useEffect(() => {
+    if (refresh) reload(true);
+  }, [refresh]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    api.contactsStatus().then(setStatus, () => {});
+    let last = 0;
+    return api.onContactsProgress((p) => {
+      setStatus((s) => ({ total: s?.total ?? 0, building: !p.done }));
+      const now = Date.now();
+      if (p.done || now - last > 5000) {
+        last = now;
+        reload(true);
+      }
+    });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const onSort = (k: ContactQuery["sort"]) => {
+    if (k === sort) setDir(dir === "asc" ? "desc" : "asc");
+    else {
+      setSort(k);
+      setDir(k === "name" || k === "company" ? "asc" : "desc");
+    }
+  };
+  const exportCsv = () => api.exportContacts({ filter, search: q, sort, dir }).then((p) => p && notify(`Saved ${p}`), fail);
+
+  return (
+    <div className="listpane" style={{ flex: 1 }}>
+      <div className="toolbar">
+        <div className="seg">
+          {(
+            [
+              ["people", "People"],
+              ["written", "Written to"],
+              ["phone", "Has phone"],
+              ["all", "All"],
+            ] as const
+          ).map(([k, label]) => (
+            <button key={k} className={filter === k ? "on" : ""} onClick={() => setFilter(k)}>
+              {label}
+            </button>
+          ))}
+        </div>
+        <div className="search">
+          <Icon name="search" />
+          <input className="input" placeholder="Filter by name, address, company or title" spellCheck={false} value={search} onChange={(e) => setSearch(e.target.value)} />
+        </div>
+        <button className="btn" onClick={exportCsv} disabled={!total}>
+          <Icon name="export" /> CSV
+        </button>
+      </div>
+      <div className="subbar">
+        <span className="count">{ready ? `${num(total)} contact${total === 1 ? "" : "s"}` : ""}</span>
+        {status?.building && <span className="dim">· building</span>}
+      </div>
+      <Head
+        cols="cols-con"
+        sort={sort}
+        dir={dir}
+        onSort={onSort}
+        items={[
+          ["name", "Name"],
+          ["company", "Company"],
+          [null, "Title"],
+          [null, "Phone"],
+          ["messages", "Messages", true],
+          ["last", "Last"],
+          [null, ""],
+        ]}
+      />
+      {ready && total === 0 ? (
+        <div className="empty">
+          <Icon name="contact" />
+          <div>No contacts</div>
+        </div>
+      ) : (
+        <VirtualList
+          total={total}
+          rowHeight={34}
+          onRange={onRange}
+          resetKey={key}
+          render={(i) => {
+            const c = get(i);
+            if (!c) return <div key={i} className="trow cols-con" />;
+            return (
+              <div key={i} className="trow cols-con" onClick={() => onPick(c.addr)} title={c.addr}>
+                <span>
+                  {c.name || c.addr} {c.name && <span className="dim">{c.addr}</span>}
+                </span>
+                <span>{c.company}</span>
+                <span className="dim">{c.title}</span>
+                <span className="dim sel-text">{c.phones.join(", ")}</span>
+                <span className="num" title={`${num(c.fromCount)} from, ${num(c.toCount)} to`}>
+                  {num(c.fromCount + c.toCount)}
+                </span>
+                <span className="dim">{shortDate(c.lastDate)}</span>
+                <span>
+                  {c.detailsMessageId && (
+                    <button
+                      className="icon-btn"
+                      style={{ width: 24, height: 24 }}
+                      title={`Details from ${shortDate(c.detailsDate)}${c.detailsFromAi ? " (AI)" : ""}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onOpenMessage(c.detailsMessageId!);
+                      }}
+                    >
+                      <Icon name={c.detailsFromAi ? "sparkle" : "mail"} />
+                    </button>
+                  )}
                 </span>
               </div>
             );

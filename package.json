@@ -1,7 +1,7 @@
 {
   "name": "mbox-viewer",
   "productName": "Mbox Viewer",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Offline viewer and search for mbox email archives",
   "private": true,
   "main": "out/main/index.js",

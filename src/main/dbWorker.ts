@@ -13,7 +13,7 @@ const ALLOWED = new Set([
   "listAttachments", "listSenders", "listErrors", "rawAt",
   "setStarred", "listTags", "createTag", "deleteTag", "setTag",
   "listSavedSearches", "saveSearch", "deleteSavedSearch",
-  "resolveIds", "exportFileName",
+  "resolveIds", "exportFileName", "listContacts", "contactsCsv", "contactsStatus",
 ]);
 
 let db: DB;

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { AppState, ErrorRow, ExportFormat, ExportTarget, FolderRow, MessageRow, Progress, SavedSearch, Scope, SortKey, SourceRow, TagRow } from "../../shared/types";
+import type { AiSettings, AppState, ErrorRow, ExportFormat, ExportTarget, FolderRow, MessageRow, Progress, SavedSearch, Scope, SortKey, SourceRow, TagRow } from "../../shared/types";
+import { AiPanel, PanelMode } from "./AiPanel";
 import { api } from "./api";
 import { ListHandle, MessageList } from "./MessageList";
 import { ReadingPane } from "./ReadingPane";
@@ -7,7 +8,7 @@ import { Lock, Settings } from "./Settings";
 import { Sidebar, View } from "./Sidebar";
 import { Icon, Splitter, Toast, Toasts } from "./ui";
 import { loadPref, num, opValue, savePref } from "./util";
-import { AttachmentsView, ErrorsView, RawBytes, SendersView } from "./Views";
+import { AttachmentsView, ContactsView, ErrorsView, RawBytes, SendersView } from "./Views";
 
 const prefersDark = window.matchMedia("(prefers-color-scheme: dark)");
 
@@ -59,6 +60,13 @@ function Main({ state, setState, theme }: { state: AppState; setState: (s: AppSt
 
   const [sideW, setSideW] = useState<number>(() => loadPref("sideW", 250));
   const [listW, setListW] = useState<number>(() => loadPref("listW", 420));
+  const [aiW, setAiW] = useState<number>(() => loadPref("aiW", 420));
+  const [aiMode, setAiModeState] = useState<PanelMode>(() => loadPref("aiMode", "collapsed"));
+  const [ai, setAi] = useState<AiSettings | null>(null);
+  const setAiMode = useCallback((m: PanelMode) => {
+    savePref("aiMode", m);
+    setAiModeState(m);
+  }, []);
 
   const [toasts, setToasts] = useState<Toast[]>([]);
   const toastId = useRef(1);
@@ -86,6 +94,10 @@ function Main({ state, setState, theme }: { state: AppState; setState: (s: AppSt
     list.current?.reload();
     setRefresh((n) => n + 1);
   }, [refreshMeta]);
+
+  useEffect(() => {
+    api.aiSettings().then(setAi, () => {});
+  }, []);
 
   useEffect(() => {
     refreshMeta();
@@ -242,6 +254,27 @@ function Main({ state, setState, theme }: { state: AppState; setState: (s: AppSt
     setFindOpen(false);
   }, []);
 
+  const openMessage = useCallback(
+    (id: number) => {
+      api.getMessage(id).then((d) => {
+        if (aiMode === "expanded") setAiMode("open");
+        setFindOpen(false);
+        if (view === "mail") {
+          setOpenRow(d.row);
+          setTerms([]);
+        } else {
+          setView("mail");
+          // The list clears the reading pane when it mounts; open the message after that.
+          setTimeout(() => {
+            setOpenRow(d.row);
+            setTerms([]);
+          }, 80);
+        }
+      }, fail);
+    },
+    [aiMode, view, fail, setAiMode],
+  );
+
   if (!sources) return null;
 
   const toggleTheme = () => api.setTheme(theme === "dark" ? "light" : "dark").then(setState, fail);
@@ -282,7 +315,7 @@ function Main({ state, setState, theme }: { state: AppState; setState: (s: AppSt
       />
       <Splitter onDrag={(dx) => setSideW((w) => Math.max(180, Math.min(480, w + dx)))} onEnd={() => setSideW((w) => (savePref("sideW", w), w))} />
 
-      {sources.length === 0 ? (
+      {aiMode === "expanded" && sources.length > 0 ? null : sources.length === 0 ? (
         <div className="empty">
           <Icon name="mail" />
           <button className="btn primary" onClick={() => api.addFiles().then(refreshAll, fail)}>
@@ -342,8 +375,21 @@ function Main({ state, setState, theme }: { state: AppState; setState: (s: AppSt
               }}
             />
           )}
+          {view === "contacts" && (
+            <ContactsView
+              refresh={refresh}
+              notify={notify}
+              fail={fail}
+              onOpenMessage={openMessage}
+              onPick={(addr) => {
+                setView("mail");
+                setEverywhere(true);
+                setSearch(`"${addr}"`);
+              }}
+            />
+          )}
           {view === "errors" && <ErrorsView width={listW} refresh={refresh} onShow={setErrRow} />}
-          {view !== "senders" && <Splitter onDrag={(dx) => setListW((w) => Math.max(300, Math.min(900, w + dx)))} onEnd={() => setListW((w) => (savePref("listW", w), w))} />}
+          {view !== "senders" && view !== "contacts" && <Splitter onDrag={(dx) => setListW((w) => Math.max(300, Math.min(900, w + dx)))} onEnd={() => setListW((w) => (savePref("listW", w), w))} />}
 
           {view === "mail" && <ReadingPane row={openRow} threaded={threaded && !search} terms={terms} findOpen={findOpen} onFindClose={() => setFindOpen(false)} {...common} />}
           {view === "attachments" && <ReadingPane row={attRow} threaded={false} terms={[]} findOpen={findOpen} onFindClose={() => setFindOpen(false)} {...common} />}
@@ -351,8 +397,11 @@ function Main({ state, setState, theme }: { state: AppState; setState: (s: AppSt
         </>
       )}
 
+      {aiMode === "open" && <Splitter onDrag={(dx) => setAiW((w) => Math.max(320, Math.min(900, w - dx)))} onEnd={() => setAiW((w) => (savePref("aiW", w), w))} />}
+      <AiPanel mode={aiMode} onMode={setAiMode} width={aiW} settings={ai} onSettings={() => setSettings(true)} onOpenMessage={openMessage} notify={notify} fail={fail} />
+
       {dropping && <div className="drop-hint" />}
-      {settings && <Settings state={state} onState={setState} onClose={() => setSettings(false)} fail={fail} />}
+      {settings && <Settings state={state} onState={setState} onClose={() => setSettings(false)} fail={fail} ai={ai} onAi={setAi} />}
       <Toasts items={toasts} />
     </div>
   );

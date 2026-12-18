@@ -4,7 +4,7 @@ import { api } from "./api";
 import { Icon, Menu } from "./ui";
 import { bytes, duration, loadPref, num, opValue, savePref } from "./util";
 
-export type View = "mail" | "attachments" | "senders" | "errors";
+export type View = "mail" | "attachments" | "senders" | "contacts" | "errors";
 
 const SYSTEM_ICON: Record<string, string> = {
   inbox: "inbox", sent: "send", drafts: "drafts", starred: "star", important: "flag", spam: "alert", trash: "trash", chat: "mail",
@@ -257,6 +257,10 @@ export function Sidebar(p: Props) {
             <div className={"node" + (p.view === "senders" ? " sel" : "")} style={{ paddingLeft: 28 }} onClick={() => p.onView("senders")}>
               <Icon name="users" />
               <span className="label">Senders</span>
+            </div>
+            <div className={"node" + (p.view === "contacts" ? " sel" : "")} style={{ paddingLeft: 28 }} onClick={() => p.onView("contacts")}>
+              <Icon name="contact" />
+              <span className="label">Contacts</span>
             </div>
             <div className={"node" + (p.view === "mail" && p.search === "is:starred" ? " sel" : "")} style={{ paddingLeft: 28 }} onClick={() => p.onSearch("is:starred", { kind: "all" })}>
               <Icon name="star" />

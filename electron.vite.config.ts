@@ -23,6 +23,8 @@ export default defineConfig({
           index: resolve(__dirname, "src/main/index.ts"),
           dbWorker: resolve(__dirname, "src/main/dbWorker.ts"),
           indexWorker: resolve(__dirname, "src/main/indexWorker.ts"),
+          aiWorker: resolve(__dirname, "src/main/aiWorker.ts"),
+          mcp: resolve(__dirname, "src/main/mcp.ts"),
         },
       },
     },

@@ -57,7 +57,7 @@ jobs:
         run: |
           if gh release view "$TAG" > /dev/null 2>&1; then
             gh release upload "$TAG" upload/* --clobber
-            gh release edit "$TAG" --notes-file notes.md
+            gh release edit "$TAG" --title "Mbox Viewer ${TAG#v}" --notes-file notes.md --draft=false --latest
           else
-            gh release create "$TAG" upload/* --title "Mbox Viewer ${TAG#v}" --notes-file notes.md
+            gh release create "$TAG" upload/* --title "Mbox Viewer ${TAG#v}" --notes-file notes.md --latest
           fi

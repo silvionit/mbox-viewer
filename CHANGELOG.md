@@ -19,6 +19,7 @@ go; `npm run release` turns that heading into the new version.
 - Conversation history is kept in the index and searchable.
 - Settings → **Check for updates** asks GitHub for the latest release when you press it.
 - Releases are built and published on GitHub.
+- Teal and navy colours and a new icon, matching mbox.atroesx.com, in both light and dark themes.
 
 ## 0.1.0 — 2026-11-17
 

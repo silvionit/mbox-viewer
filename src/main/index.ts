@@ -544,7 +544,7 @@ function createWindow(): void {
     minHeight: 560,
     show: false,
     title: "Mbox Viewer",
-    backgroundColor: nativeTheme.shouldUseDarkColors ? "#16181c" : "#ffffff",
+    backgroundColor: nativeTheme.shouldUseDarkColors ? "#0f1626" : "#ffffff",
     webPreferences: {
       preload: path.join(__dirname, "../preload/index.js"),
       contextIsolation: true,

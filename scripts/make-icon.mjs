@@ -1,4 +1,4 @@
-// Draws the app icon (an envelope on a blue tile) and writes build/icon.ico and build/icon.png.
+// Draws the app icon (an envelope on a stack, on a teal tile) and writes build/icon.ico and build/icon.png.
 // No image library: shapes are signed-distance functions, supersampled for smooth edges.
 import fs from "node:fs";
 import zlib from "node:zlib";
@@ -17,15 +17,20 @@ const segment = (x, y, ax, ay, bx, by) => {
   return Math.hypot(px - dx * t, py - dy * t);
 };
 
-const BLUE = [31, 111, 235];
+// The mbox.atroesx.com mark: an envelope on a stack, on a teal tile (drawn on a 16-unit grid x16).
+const TEAL = [15, 118, 110];
 const WHITE = [255, 255, 255];
+const mix = (t) => TEAL.map((c, i) => Math.round(c + (WHITE[i] - c) * t));
 
 function sample(x, y) {
-  if (roundRect(x, y, 8, 8, 248, 248, 54) > 0) return null;
-  const inEnvelope = roundRect(x, y, 50, 78, 206, 180, 12) <= 0;
-  if (!inEnvelope) return BLUE;
-  const flap = Math.min(segment(x, y, 56, 86, 128, 140, 0), segment(x, y, 128, 140, 200, 86));
-  return flap <= 5.5 ? BLUE : WHITE;
+  if (roundRect(x, y, 0, 0, 256, 256, 64) > 0) return null;
+  if (roundRect(x, y, 48, 56, 208, 160, 16) <= 0) {
+    const flap = Math.min(segment(x, y, 57.6, 67.2, 128, 118.4), segment(x, y, 128, 118.4, 198.4, 67.2));
+    return flap <= 8.8 ? TEAL : WHITE;
+  }
+  if (roundRect(x, y, 48, 176, 208, 195.2, 9.6) <= 0) return mix(0.75);
+  if (roundRect(x, y, 64, 206.4, 192, 224, 8.8) <= 0) return mix(0.5);
+  return TEAL;
 }
 
 const px = Buffer.alloc(S * S * 4);

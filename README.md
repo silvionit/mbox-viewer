@@ -77,9 +77,10 @@ instructions, and the tools cannot change or delete anything.
 | `s` | star |
 | `t` | tags |
 | `u` | show original |
-| `Ctrl`+`F` (`⌘`+`F`) | find in the open message |
+| `Ctrl`+`F` (`⌘`+`F`) | search all mail |
+| `Ctrl`+`Shift`+`F` (`⌥`+`⌘`+`F`) | find in the open email or thread |
 
-On a Mac the menu bar also has Settings (`⌘`+`,`), Add Mailbox (`⌘`+`O`), Add Folder
+On a Mac the Edit menu has both searches, and the menu bar also has Settings (`⌘`+`,`), Add Mailbox (`⌘`+`O`), Add Folder
 (`⌘`+`Shift`+`O`), Ask AI (`⌘`+`Shift`+`A`) and Light or Dark (`⌘`+`Shift`+`L`).
 
 ## Where things are kept

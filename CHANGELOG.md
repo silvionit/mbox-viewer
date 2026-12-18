@@ -12,6 +12,8 @@ go; `npm run release` turns that heading into the new version.
 - Apple Mail exports: a `.mbox` package, or a folder of them, adds each mailbox by its name.
 - Double-clicking a `.mbox` file on a Mac, or dropping it on the Dock icon, adds it.
 - Claude Code is found in its usual Mac locations, and the Claude desktop connector works on a Mac.
+- **Ctrl+F (⌘F) now searches all mail.** Finding text in the open email or thread moved to
+  Ctrl+Shift+F (⌥⌘F).
 
 ## 0.2.0 — 2026-12-18
 

@@ -162,14 +162,27 @@ function Main({ state, setState, theme }: { state: AppState; setState: (s: AppSt
     [notify, fail],
   );
 
+  // Ctrl/⌘+F searches all mail; with Shift (or ⌥ on a Mac) it finds text in the open email.
+  const searchAll = useCallback(() => {
+    setSettings(false);
+    setFindOpen(false);
+    if (view !== "mail") setView("mail");
+    setTimeout(() => list.current?.focusSearch(), 0);
+  }, [view]);
+  const findInMessage = useCallback(() => {
+    if (view === "mail" ? openRow : attRow) setFindOpen(true);
+  }, [view, openRow, attRow]);
+
   // Keyboard
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = document.activeElement as HTMLElement | null;
       const typing = !!el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT");
-      if (modKey(e) && e.key.toLowerCase() === "f") {
+      // By code, not key: ⌥F types "ƒ" on a Mac.
+      if (modKey(e) && (e.code === "KeyF" || e.key.toLowerCase() === "f")) {
         e.preventDefault();
-        if (view === "mail" ? openRow : attRow) setFindOpen(true);
+        if (e.shiftKey || e.altKey) findInMessage();
+        else searchAll();
         return;
       }
       if (typing || e.ctrlKey || e.altKey || e.metaKey || settings) return;
@@ -203,7 +216,7 @@ function Main({ state, setState, theme }: { state: AppState; setState: (s: AppSt
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [view, openRow, attRow, findOpen, search, settings]);
+  }, [view, openRow, attRow, findOpen, search, settings, searchAll, findInMessage]);
 
   // Drag files in from Explorer or Finder
   useEffect(() => {
@@ -259,12 +272,14 @@ function Main({ state, setState, theme }: { state: AppState; setState: (s: AppSt
     () =>
       api.onMenu((action) => {
         if (action === "settings") setSettings(true);
+        else if (action === "search-all") searchAll();
+        else if (action === "find-in-message") findInMessage();
         else if (action === "add-files") api.addFiles().then(refreshAll, fail);
         else if (action === "add-folder") api.addFolder().then(refreshAll, fail);
         else if (action === "ai") setAiMode(aiMode === "collapsed" ? "open" : "collapsed");
         else if (action === "theme") api.setTheme(theme === "dark" ? "light" : "dark").then(setState, fail);
       }),
-    [refreshAll, fail, aiMode, setAiMode, theme, setState],
+    [refreshAll, fail, aiMode, setAiMode, theme, setState, searchAll, findInMessage],
   );
 
   const openMessage = useCallback(

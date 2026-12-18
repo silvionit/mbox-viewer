@@ -138,7 +138,8 @@ file; `.sbd` nesting is not reconstructed.
 
 ### 6.9 Keyboard
 - `↑`/`↓` or `j`/`k` move through the list; `Enter` opens; `/` focuses search; `Esc` clears.
-- `s` star, `t` tag, `u` show original, `Ctrl+F` find within the open message.
+- `s` star, `t` tag, `u` show original. `Ctrl+F` focuses search (all mail); `Ctrl+Shift+F` finds
+  within the open message or thread (changed in 0.3.0; on a Mac ⌘F and ⌥⌘F).
 
 ### 6.10 Tags, stars and saved searches
 - Stored only in the app database.
@@ -403,7 +404,8 @@ The same app, built for macOS from the same code. No separate codebase.
 - **Menu bar** with the app menu (About, Settings ⌘,, Hide, Quit), File (Add Mailbox ⌘O, Add
   Folder ⇧⌘O), Edit (needed for ⌘C/⌘V/⌘A in text boxes), View (Ask AI ⇧⌘A, Light or Dark ⇧⌘L),
   Window and Help.
-- **⌘ replaces Ctrl** for find (⌘F), select all (⌘A) and adding to a selection (⌘-click).
+- **⌘ replaces Ctrl** for search (⌘F), select all (⌘A) and adding to a selection (⌘-click).
+  Find in the open email is ⌥⌘F (Ctrl+Shift+F on Windows). Both are in the Edit menu.
 - **Closing the window keeps the app running**; the Dock icon brings it back.
 - **Opening `.mbox` files** by double-click, Open With or a drop on the Dock icon adds them. They
   wait until the index is open or unlocked.

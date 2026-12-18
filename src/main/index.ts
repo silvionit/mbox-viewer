@@ -670,7 +670,21 @@ function macMenu(): Menu {
         { role: "close" },
       ],
     },
-    { role: "editMenu" },
+    {
+      label: "Edit",
+      submenu: [
+        { role: "undo" },
+        { role: "redo" },
+        { type: "separator" },
+        { role: "cut" },
+        { role: "copy" },
+        { role: "paste" },
+        { role: "selectAll" },
+        { type: "separator" },
+        { label: "Search All Mail", accelerator: "Cmd+F", click: toWindow("search-all") },
+        { label: "Find in Email", accelerator: "Cmd+Alt+F", click: toWindow("find-in-message") },
+      ],
+    },
     {
       label: "View",
       submenu: [

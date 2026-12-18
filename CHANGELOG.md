@@ -5,6 +5,7 @@ go; `npm run release` turns that heading into the new version.
 
 ## Unreleased
 
+## 0.3.0 — 2026-12-18
 - **Mac version** (Apple silicon and Intel, macOS 12 or later), as a `.dmg`. Not notarised by
   Apple: the first launch needs Open Anyway in System Settings → Privacy & Security.
 - Mac menu bar with Settings (⌘,), Add Mailbox (⌘O), Ask AI and the usual Edit commands; ⌘ in place

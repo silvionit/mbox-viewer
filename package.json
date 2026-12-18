@@ -1,7 +1,7 @@
 {
   "name": "mbox-viewer",
   "productName": "Mbox Viewer",
-  "version": "0.3.0-beta.2",
+  "version": "0.3.0",
   "description": "Read, search and question mbox email archives on Windows",
   "homepage": "https://mbox.atroesx.com/",
   "repository": "github:silvionit/mbox-viewer",

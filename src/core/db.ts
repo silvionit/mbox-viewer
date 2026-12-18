@@ -2,7 +2,7 @@ import Database from "better-sqlite3-multiple-ciphers";
 
 export type DB = Database.Database;
 
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS source (
@@ -52,6 +52,7 @@ CREATE INDEX IF NOT EXISTS message_source ON message(source_id);
 CREATE INDEX IF NOT EXISTS message_thread ON message(thread_id, date);
 CREATE INDEX IF NOT EXISTS message_date ON message(date);
 CREATE INDEX IF NOT EXISTS message_starred ON message(starred) WHERE starred = 1;
+CREATE INDEX IF NOT EXISTS message_from ON message(from_addr COLLATE NOCASE, date);
 
 CREATE TABLE IF NOT EXISTS folder (
   id        INTEGER PRIMARY KEY,
@@ -146,7 +147,108 @@ CREATE VIRTUAL TABLE IF NOT EXISTS message_fts USING fts5(
   subject, body, sender, recipients, attachments,
   tokenize = 'unicode61 remove_diacritics 2'
 );
+
+-- Every address seen as sender or recipient. Rebuilt from the index when sources change.
+CREATE TABLE IF NOT EXISTS contact (
+  addr           TEXT PRIMARY KEY,
+  name           TEXT NOT NULL DEFAULT '',
+  domain         TEXT NOT NULL DEFAULT '',
+  from_count     INTEGER NOT NULL DEFAULT 0,
+  to_count       INTEGER NOT NULL DEFAULT 0,
+  first_date     INTEGER,
+  last_date      INTEGER,
+  automated      INTEGER NOT NULL DEFAULT 0,
+  phones         TEXT NOT NULL DEFAULT '[]',
+  websites       TEXT NOT NULL DEFAULT '[]',
+  title          TEXT NOT NULL DEFAULT '',
+  company        TEXT NOT NULL DEFAULT '',
+  sig_message_id INTEGER,
+  sig_date       INTEGER
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS contact_domain ON contact(domain);
+CREATE INDEX IF NOT EXISTS contact_last ON contact(last_date);
+
+-- What AI enrichment found. Kept apart so a rebuild of contact does not lose it.
+CREATE TABLE IF NOT EXISTS contact_ai (
+  addr       TEXT PRIMARY KEY,
+  name       TEXT NOT NULL DEFAULT '',
+  title      TEXT NOT NULL DEFAULT '',
+  company    TEXT NOT NULL DEFAULT '',
+  phones     TEXT NOT NULL DEFAULT '[]',
+  message_id INTEGER,
+  date       INTEGER,
+  at         INTEGER NOT NULL
+) WITHOUT ROWID;
+
+CREATE TABLE IF NOT EXISTS ai_chat (
+  id          INTEGER PRIMARY KEY,
+  title       TEXT NOT NULL DEFAULT '',
+  provider    TEXT NOT NULL,
+  model       TEXT NOT NULL DEFAULT '',
+  cli_session TEXT,
+  created     INTEGER NOT NULL,
+  updated     INTEGER NOT NULL
+);
+
+-- role: user | assistant | step | file | job | error. data holds the provider's own message form.
+CREATE TABLE IF NOT EXISTS ai_message (
+  id      INTEGER PRIMARY KEY,
+  chat_id INTEGER NOT NULL,
+  role    TEXT NOT NULL,
+  text    TEXT NOT NULL DEFAULT '',
+  data    TEXT,
+  created INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ai_message_chat ON ai_message(chat_id, id);
+CREATE VIRTUAL TABLE IF NOT EXISTS ai_message_fts USING fts5(text, tokenize = 'unicode61 remove_diacritics 2');
+
+-- state: waiting | running | paused | done | stopped | error
+CREATE TABLE IF NOT EXISTS ai_job (
+  id           INTEGER PRIMARY KEY,
+  chat_id      INTEGER,
+  kind         TEXT NOT NULL,             -- scan | enrich
+  title        TEXT NOT NULL DEFAULT '',
+  query        TEXT NOT NULL DEFAULT '',
+  instruction  TEXT NOT NULL DEFAULT '',
+  fields       TEXT NOT NULL DEFAULT '[]',
+  provider     TEXT NOT NULL,
+  model        TEXT NOT NULL DEFAULT '',
+  state        TEXT NOT NULL,
+  total        INTEGER NOT NULL DEFAULT 0,
+  done         INTEGER NOT NULL DEFAULT 0,
+  cursor       INTEGER NOT NULL DEFAULT 0,
+  items        INTEGER NOT NULL DEFAULT 0,
+  cost         REAL NOT NULL DEFAULT 0,
+  cap          REAL NOT NULL DEFAULT 0,
+  pause_reason TEXT,
+  resume_at    INTEGER,
+  batch        TEXT,
+  error        TEXT,
+  created      INTEGER NOT NULL,
+  updated      INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS ai_job_item (
+  id         INTEGER PRIMARY KEY,
+  job_id     INTEGER NOT NULL,
+  message_id INTEGER,
+  data       TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ai_job_item_job ON ai_job_item(job_id, id);
 `;
+
+/** First open after contacts were added: build them from what is already indexed. */
+function initContacts(db: DB): void {
+  const done = db.prepare("SELECT value FROM setting WHERE key = 'contacts_init'").pluck().get();
+  if (done) return;
+  const max = (db.prepare("SELECT COALESCE(MAX(id), 0) FROM message").pluck().get() as number) ?? 0;
+  const set = db.prepare("INSERT INTO setting(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value");
+  db.transaction(() => {
+    set.run("contacts_upto", max > 0 ? String(max) : "-1");
+    set.run("contacts_cursor", "0");
+    set.run("contacts_init", "1");
+  })();
+}
 
 export class WrongKeyError extends Error {
   constructor() {
@@ -192,6 +294,8 @@ export function openDb(file: string, opts: OpenOptions = {}): DB {
       db.exec(SCHEMA);
       const v = db.prepare("SELECT value FROM setting WHERE key = 'schema_version'").get() as { value: string } | undefined;
       if (!v) db.prepare("INSERT INTO setting(key, value) VALUES('schema_version', ?)").run(String(SCHEMA_VERSION));
+      else if (Number(v.value) < SCHEMA_VERSION) db.prepare("UPDATE setting SET value = ? WHERE key = 'schema_version'").run(String(SCHEMA_VERSION));
+      initContacts(db);
     }
     return db;
   } catch (e) {

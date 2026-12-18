@@ -42,6 +42,14 @@ const PATHS: Record<string, string> = {
   archive: "M2 3h12v3H2zM3 6v7h10V6M6.5 9h3",
   drafts: "M3 13l.5-3L11 2.5l2.5 2.5L6 12.5zM9.5 4l2.5 2.5",
   flag: "M4 14V2.5h8l-1.5 3 1.5 3H4",
+  contact: "M3 2.5h10v11H3zM8 8a1.8 1.8 0 1 0 0-3.6A1.8 1.8 0 0 0 8 8zM5.2 11.5c.4-1.4 1.5-2.2 2.8-2.2s2.4.8 2.8 2.2",
+  sparkle: "M8 1.5l1.4 4.1 4.1 1.4-4.1 1.4L8 12.5 6.6 8.4 2.5 7l4.1-1.4zM13 11l.6 1.4 1.4.6-1.4.6L13 15l-.6-1.4-1.4-.6 1.4-.6z",
+  history: "M2.5 8a5.5 5.5 0 1 0 1.6-3.9M2.5 2.5v2.5H5M8 5v3l2 1.5",
+  expand: "M9.5 2.5h4v4M13.5 2.5L9 7M6.5 13.5h-4v-4M2.5 13.5L7 9",
+  collapse: "M13.5 6.5h-4v-4M9.5 6.5L14 2M2.5 9.5h4v4M6.5 9.5L2 14",
+  stop: "M4 4h8v8H4z",
+  panelRight: "M2 3h12v10H2zM10 3v10",
+  folderOpen: "M2 4.5h4l1.5 1.5H13v1.5M2 4.5v8h10.5L14 7.5H4.5L2 12.5",
 };
 
 export function Icon({ name, fill }: { name: keyof typeof PATHS | string; fill?: boolean }) {

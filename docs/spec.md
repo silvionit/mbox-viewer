@@ -17,7 +17,7 @@ an mbox file.
 | Size | 14 GB, expected as a single "All mail" mbox |
 | Platform | Windows 11 only |
 | Audience | Personal use (assumed) — no code signing, no auto-updater |
-| Network | None required. The only network access is opt-in remote image loading per message |
+| Network | None required. Opt-in exceptions: remote images per message, and the AI panel (section 13) when a connection is chosen |
 
 Consequences of these inputs:
 
@@ -173,7 +173,8 @@ file; `.sbd` nesting is not reconstructed.
 ## 7. Out of scope
 
 - Sending, replying, forwarding, composing.
-- Account sync, IMAP, any cloud component or telemetry.
+- Account sync, IMAP, telemetry, or any cloud component other than the AI connection the user
+  chooses in section 13.
 - Modifying, repairing or compacting mbox files.
 - Outlook `.pst` / `.ost`.
 - macOS and Linux builds, code signing, auto-update.
@@ -240,3 +241,145 @@ a truncated final message, an empty file, and a Thunderbird-style file without G
 - **Maildir and .eml folders** are not watched for changes; use Re-index.
 - **Thunderbird `.sbd` nesting** is not reconstructed (see section 5).
 - **PDF export** renders one message per file with script disabled and no network access.
+
+## 13. AI panel and contacts (added 2026-12-18)
+
+Ask questions about the archive in plain language and get answers, lists, reports and files back.
+Everything in this section is off until the user chooses a connection.
+
+### 13.1 Connections
+
+One connection is active at a time, chosen in Settings → AI. A conversation keeps the connection
+it was started with.
+
+| Connection | How it connects | Billing | When the limit is reached |
+|---|---|---|---|
+| Claude subscription | Runs the user's installed Claude Code (`claude -p`) hidden, signed in with their own plan | The user's Claude plan | The job pauses and shows when the limit resets; Continue resumes it |
+| Claude API key | Calls the Claude API directly | Pay as you go | Pauses at the per-job spending cap |
+| Gemini API key | Calls the Gemini API directly | Pay as you go; a paid key is required | Pauses at the per-job spending cap |
+
+- **Keys** are stored encrypted with Windows DPAPI (Electron `safeStorage`), never in plain text and
+  never in the index.
+- **Models** are listed from each provider and chosen in Settings: one for conversation and one for
+  scans. Defaults: Claude Opus for conversation and Haiku for scans; for Gemini, the newest model
+  the key can use.
+- **Claude Code** is found in `PATH`, `%USERPROFILE%\.local\bin`, or `%APPDATA%\npm`. It runs in an
+  empty working folder, with every built-in tool disabled, so it can use nothing except the
+  viewer's mail tools.
+- **Subscription terms.** Anthropic allows the unmodified Claude Code program to be used with the
+  user's own plan. This app starts that program for its owner on their own PC; it never holds or
+  forwards the login.
+
+### 13.2 Mail tools
+
+The AI works only through these tools, which run against the local index. Each tool returns at
+most a bounded amount of text.
+
+| Tool | Does |
+|---|---|
+| `archive_overview` | Sources, message count, date range, top senders and labels |
+| `search_messages` | The viewer's search syntax (section 6.6), paged results with snippets and ids |
+| `count_messages` | Counts for a search, optionally grouped by sender, domain, year, month or label |
+| `read_message` | Headers, body text and attachment names of one message (trimmed) |
+| `read_thread` | A whole conversation, oldest first (trimmed) |
+| `find_contacts` | The contacts table (13.6), filtered and sorted |
+| `list_labels` | Folders and labels with counts |
+| `save_file` | Writes a Markdown, CSV, text, HTML or JSON file to the save location |
+| `start_scan` | Proposes a scan (13.4) over every message a search matches |
+| `scan_status`, `read_scan_results`, `export_scan_csv` | Results of a scan |
+
+- **Email is untrusted input.** The system prompt says so, and no tool can send mail, run
+  programs, or write outside the save location.
+- **Message links.** The AI cites messages as `[text](msg:ID)`; in the panel these open the message
+  in the reading pane.
+
+### 13.3 The panel
+
+- A fourth column to the right of the reading pane, with three states: collapsed (a narrow strip),
+  open (resizable), and expanded (it takes the space of the message list and reading pane). The
+  state and width are remembered.
+- A conversation shows the user's questions, the AI's answers (Markdown: headings, lists, tables,
+  links), a compact line for each tool step, file chips, and scan cards.
+- **History** is kept in the index: every conversation and message is stored and full-text
+  searchable from the panel's history list. Conversations can be renamed and deleted.
+- Stop ends a turn in progress.
+- **Files** go to the save location: Settings, default the Downloads folder. A file chip opens the
+  file or shows it in Explorer.
+
+### 13.4 Scans
+
+For questions that need every matching message.
+
+1. The AI calls `start_scan` with a search (empty means everything), an instruction, and the fields
+   to extract.
+2. The panel shows a card: how many messages, the connection, and for an API key an estimated cost.
+   Nothing runs until the user presses Start.
+3. Messages are sent in chunks of up to 25 (or about 40,000 characters), taking their text from
+   the index, not the mbox. The model returns JSON items, which are stored in `ai_job_item` with
+   the message they came from.
+4. **Claude API:** a scan of more than 500 messages goes through the Message Batches API at half
+   price; smaller scans call the API directly. **Gemini:** direct calls. **Subscription:** two
+   `claude -p` calls at a time.
+5. **Pausing:** on a plan limit, at the spending cap, on Pause, or when the app closes. Continue
+   carries on from the last finished chunk; at the cap, Continue allows another cap's worth.
+6. **When a scan finishes**, the panel sends the AI a follow-up turn automatically, so it can write
+   the answer from `read_scan_results`. `export_scan_csv` writes all items without the AI retyping
+   them.
+
+### 13.5 Claude desktop connector
+
+- The same mail tools (excluding scans) as a local MCP server. It is the viewer's own executable
+  run as Node (`ELECTRON_RUN_AS_NODE`) with `out/main/mcp.js`, speaking JSON-RPC over stdio.
+- **Settings → AI → Add to Claude** writes an `mbox-viewer` entry into the Claude desktop app's
+  `claude_desktop_config.json` after backing it up. Remove takes it out again. Claude must be
+  restarted.
+- Not available in the portable build, whose executable moves on every launch. Not available while
+  the index is encrypted.
+
+### 13.6 Contacts
+
+- **Built during indexing, no AI.** Every address seen as sender or recipient, with its display
+  name, the messages it sent and received, first and last dates, and company from the domain
+  (except webmail domains). The newest signature block from each sender is parsed for phone
+  numbers, websites, job title and company. Automated senders (no-reply and the like) are flagged.
+- **Existing indexes** fill the table in the background from the index, with no re-index needed.
+  Removing or re-indexing a source rebuilds it.
+- **AI enrichment** (Settings → AI, off by default). For each person the user has written to, the
+  AI reads their latest two signed messages and fills in title, company and phone numbers. It runs
+  as a scan with the same pausing rules. Results are kept separately (`contact_ai`), so they
+  survive a rebuild.
+- **Contacts view:** in Browse, next to Senders. Search, filters (all, written to, has a phone),
+  sortable columns, and CSV export to the save location. Each detail shows the date of the message
+  it came from, and links to that message.
+
+### 13.7 Data added
+
+`contact`, `contact_ai`, `ai_chat`, `ai_message` (+ `ai_message_fts`), `ai_job`, `ai_job_item`.
+Settings: `config.json` gains `ai` (connection, models, cap, save folder, encrypted keys).
+
+### 13.8 As built (2026-12-18)
+
+- **Where the AI runs.** Conversations and scans run in a third worker thread with its own SQLite
+  connection. API calls use Node's `fetch` from that worker; the window itself stays offline.
+- **Claude subscription** runs `claude -p --output-format stream-json` per turn, resuming the
+  conversation's Claude Code session with `--resume`. It is started with `--tools ""`,
+  `--strict-mcp-config` and an MCP config naming only this app's server, `--permission-mode
+  dontAsk`, no setting sources, an empty working folder under `ai\`, and an environment with every
+  `CLAUDE*` and `ANTHROPIC*` variable removed, so it uses its own saved sign-in and never an API key
+  or host session inherited from whatever launched the app. Sign-in failures are reported as
+  "Claude Code is not signed in".
+- **The MCP server** (`out/main/mcp.js`) is the app's own executable run with
+  `ELECTRON_RUN_AS_NODE=1`. The panel profile includes the scan tools; the desktop profile leaves
+  them out, since nobody would be watching for the Start card.
+- **Scans proposed through Claude Code** are written to the index by the MCP server; the panel
+  picks them up when the turn ends.
+- **Cost** is computed from published per-model prices (`src/core/ai/pricing.ts`, dated); an
+  unknown model is priced high so a cap still stops it. A scan that finishes past its cap is
+  marked done, not paused.
+- **The contacts table** is filled by the indexer for new mail and by a background backfill for
+  mail indexed before version 0.2.0. On the 120,000-message synthetic index the backfill ran in the
+  background on first open with no visible effect on browsing.
+- **Not verified on this PC:** a full answer through the Claude subscription (Claude Code's own
+  saved sign-in had expired, so the run stopped at authentication), real Claude API and Gemini
+  calls (covered by tests against a fake service written to the documented request and response formats), and **Add to Claude** against the Store
+  version of the Claude desktop app, whose settings file location is inferred.

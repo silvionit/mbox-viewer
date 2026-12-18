@@ -180,6 +180,106 @@ export interface AppState {
   version: string;
 }
 
+export interface ContactRow {
+  addr: string;
+  name: string;
+  domain: string;
+  company: string;
+  title: string;
+  phones: string[];
+  websites: string[];
+  /** Messages this person sent. */
+  fromCount: number;
+  /** Messages addressed to this person. */
+  toCount: number;
+  firstDate: number | null;
+  lastDate: number | null;
+  automated: boolean;
+  /** The message the title, company and phones were read from. */
+  detailsMessageId: number | null;
+  detailsDate: number | null;
+  detailsFromAi: boolean;
+}
+
+export interface ContactQuery {
+  search: string;
+  /** people: everyone but automated senders; written: people the owner has written to. */
+  filter: "people" | "written" | "phone" | "all";
+  domain?: string;
+  sort: "name" | "company" | "messages" | "last";
+  dir: "asc" | "desc";
+  offset: number;
+  limit: number;
+}
+
+// ---------------------------------------------------------------- AI
+
+export type AiProvider = "off" | "claude-code" | "claude-api" | "gemini";
+
+export interface AiSettings {
+  provider: AiProvider;
+  chatModel: Record<string, string>;
+  scanModel: Record<string, string>;
+  /** Spending cap per job in US dollars, for the API-key connections. */
+  cap: number;
+  saveDir: string;
+  enrich: boolean;
+  hasKey: { "claude-api": boolean; gemini: boolean };
+  claudeCode: { path: string; version: string } | null;
+  connector: { installed: boolean; available: boolean; reason: string; configPath: string };
+}
+
+export interface AiChat {
+  id: number;
+  title: string;
+  provider: AiProvider;
+  model: string;
+  updated: number;
+}
+
+export type AiRole = "user" | "assistant" | "step" | "file" | "job" | "error";
+
+export interface AiMessage {
+  id: number;
+  chatId: number;
+  role: AiRole;
+  text: string;
+  /** step: { tool, detail }; file: { path }; job: { jobId } */
+  meta?: Record<string, unknown>;
+  created: number;
+}
+
+export type AiJobState = "waiting" | "running" | "paused" | "done" | "stopped" | "error";
+
+export interface AiJob {
+  id: number;
+  chatId: number | null;
+  kind: "scan" | "enrich";
+  title: string;
+  query: string;
+  instruction: string;
+  fields: string[];
+  provider: AiProvider;
+  model: string;
+  state: AiJobState;
+  total: number;
+  done: number;
+  items: number;
+  cost: number;
+  cap: number;
+  /** Rough cost before it starts, for the API connections; null when unknown. */
+  estimate: number | null;
+  pauseReason: string | null;
+  resumeAt: number | null;
+  error: string | null;
+}
+
+export type AiEvent =
+  | { type: "message"; chatId: number; message: AiMessage }
+  | { type: "busy"; chatId: number; busy: boolean }
+  | { type: "job"; job: AiJob }
+  | { type: "chats" };
+
 export interface Paged<T> {
   total: number;
   rows: T[];

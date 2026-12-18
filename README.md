@@ -1,7 +1,8 @@
 # Mbox Viewer
 
-An offline Windows desktop app for reading and searching mbox email archives, built for Google
-Takeout exports. It never sends mail, never connects to an account, and never modifies an mbox.
+A Windows desktop app for reading and searching mbox email archives, built for Google Takeout
+exports. It never sends mail, never connects to an account, and never modifies an mbox. It works
+offline; the one exception is the optional AI panel, which talks to the AI service you choose.
 
 The full specification is in [docs/spec.md](docs/spec.md).
 
@@ -29,6 +30,42 @@ Plain words must all match. Accents and case are ignored.
 | `larger:5M` `smaller:100K` | message size |
 | `is:starred` `is:unread` `tag:name` | your stars and tags, Gmail's unread state |
 
+### Contacts
+
+**Browse → Contacts** lists everyone in the archive, built while indexing: names, how often each
+person wrote and was written to, a company guessed from the email domain, and phone numbers,
+websites and job titles read from signatures. The mail icon on a row opens the message the details
+came from. **CSV** exports the current list. Turning on **Settings → AI → Read signatures with
+AI** has the AI read each correspondent's latest emails to fill in titles and companies the
+pattern matching missed.
+
+### AI panel
+
+The sparkle at the top right opens the panel. Ask questions in plain English ("summarise issues
+raised by Harbourline in 2025", "list every contact at Acme with their phone number"). The AI works
+through the index with read-only tools: search, count, read a message or thread, look up contacts,
+and save a file. Answers link to the messages they cite. Files go to the save folder, Downloads by
+default (**Settings → AI → Save files to**).
+
+Questions that need every matching message read become a **scan**: the panel shows a card with the
+number of messages (and a cost estimate on an API key), and nothing runs until you press **Start**.
+Scans run in the background, survive closing the app, and pause at your plan's limit or your
+spending cap; **Continue** picks up where they stopped.
+
+Choose the connection under **Settings → AI**:
+
+| Connection | Needs | Billed to |
+|---|---|---|
+| Claude subscription | [Claude Code](https://code.claude.com) installed and signed in (`claude`, then sign in) | your Claude plan's usage limits |
+| Claude API | an API key from console.anthropic.com | pay-as-you-go; spending cap per scan |
+| Gemini | a paid API key from Google AI Studio | pay-as-you-go; spending cap per scan |
+
+**Add to Claude** (installed version, unencrypted index only) also registers the mail tools with
+the Claude desktop app, so you can ask about your archive there. Restart Claude afterwards.
+
+Mail the AI reads is sent to Anthropic or Google. Text in emails is treated as data, never as
+instructions, and the tools cannot change or delete anything.
+
 ### Keyboard
 
 | Key | Does |
@@ -51,7 +88,9 @@ outside a synced folder.
 - `index.db` — the search index. It holds the text of your mail and runs to a few gigabytes for a
   large archive. Move it under **Settings → Index location**; encrypt it under **Settings →
   Encryption**.
-- `config.json` — theme, window size, index location.
+- `config.json` — theme, window size, index location, AI settings. API keys are stored there
+  encrypted with Windows (DPAPI), readable only by your Windows account.
+- `ai\` — scratch files for the Claude subscription connection.
 
 The mbox files stay where they are and are only ever opened for reading. Removing a source deletes
 its index entries, never the file. Stars, tags and saved searches live in the index.
@@ -89,8 +128,10 @@ Other scripts:
 
 | Path | What |
 |---|---|
-| `src/core/` | mbox splitter, MIME reader, indexer, search, SQLite schema. No Electron; this is what the tests cover. |
-| `src/main/` | Electron main process and its two worker threads (queries, indexing). |
+| `src/core/` | mbox splitter, MIME reader, indexer, search, SQLite schema, contacts. No Electron; this is what the tests cover. |
+| `src/core/ai/` | the AI engine: providers, scans, pricing, conversation history. |
+| `src/core/aitools.ts` | the mail tools the AI uses, shared by the panel and the MCP server. |
+| `src/main/` | Electron main process and its worker threads (queries, indexing, AI), and `mcp.ts`, the stdio MCP server. |
 | `src/preload/` | the one bridge the window is given. |
 | `src/renderer/` | the React interface. |
 | `test/` | Vitest suites, with fixtures built in code. |
@@ -102,6 +143,12 @@ Other scripts:
 - **Mail is shown in a sandboxed frame** with scripts off and `default-src 'none'`. Remote images
   load only after "Load images". The main process additionally cancels every network request that
   is not an image. Loosening any of these lets a message phone home.
-- **Two SQLite connections** (WAL): one worker reads, one indexes. Re-keying needs both stopped.
+- **Several SQLite connections** (WAL): queries, indexing, the AI worker, and any running MCP server.
+  Re-keying stops the app's own; the desktop connector is refused while the index is encrypted.
+- **The AI never runs Claude Code's own tools.** It is started with `--tools ""`, an MCP config
+  holding only the mail tools, and no Claude or Anthropic environment variables, so it uses its own
+  saved sign-in.
+- **The renderer stays offline.** AI requests are made from a worker thread with Node's `fetch`,
+  which the window's network block does not cover by design.
 - Setting `MBOXVIEWER_HOME` points the app at a different data folder, which keeps experiments
   away from the real index.

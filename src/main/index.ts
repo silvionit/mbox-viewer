@@ -3,7 +3,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { Worker } from "node:worker_threads";
-import type { AppState, ExportFormat, ExportTarget, MessageDetail, Progress } from "../shared/types";
+import type { AppState, ContactQuery, ExportFormat, ExportTarget, MessageDetail, Progress } from "../shared/types";
+import * as ai from "./ai";
 
 const isDev = !!process.env.ELECTRON_RENDERER_URL;
 
@@ -19,6 +20,7 @@ interface Config {
   dataDir?: string;
   theme?: "system" | "light" | "dark";
   bounds?: { x?: number; y?: number; width: number; height: number; maximized?: boolean };
+  ai?: ai.AiConfig;
 }
 const configFile = path.join(baseDir, "config.json");
 let config: Config = {};
@@ -87,6 +89,7 @@ function db<T = any>(method: string, ...args: unknown[]): Promise<T> {
 }
 
 async function stopDb(): Promise<void> {
+  await ai.stopAi();
   if (!dbWorker) return;
   try {
     await db("close");
@@ -130,6 +133,8 @@ function startIndexer(): void {
       send("sources-changed");
     } else if (m.type === "changed") {
       send("sources-changed");
+    } else if (m.type === "contacts") {
+      send("contacts-progress", { done: m.done, processed: m.processed, total: m.total });
     } else if (m.type === "error") {
       send("app-error", m.error);
     }
@@ -256,8 +261,24 @@ async function openIndex(): Promise<void> {
   else {
     encrypted = !!key;
     startIndexer();
+    ai.startAi();
   }
 }
+
+ai.initAi({
+  config: () => config.ai ?? {},
+  save: (c) => {
+    config.ai = c;
+    saveConfig();
+  },
+  baseDir,
+  dbPath,
+  key: () => key,
+  encrypted: () => encrypted,
+  portable: !!portableDir,
+  downloads: app.getPath("downloads"),
+  send: (ev) => send("ai-event", ev),
+});
 
 // ---------------------------------------------------------------- IPC
 
@@ -265,7 +286,7 @@ async function openIndex(): Promise<void> {
 const PASSTHROUGH = new Set([
   "listSources", "listFolders", "list", "getThread", "getMessage", "getRaw", "listAttachments", "listSenders",
   "listErrors", "rawAt", "setStarred", "listTags", "createTag", "deleteTag", "setTag", "listSavedSearches",
-  "saveSearch", "deleteSavedSearch",
+  "saveSearch", "deleteSavedSearch", "listContacts", "contactsStatus",
 ]);
 
 const handlers: Record<string, (...args: any[]) => Promise<unknown> | unknown> = {
@@ -386,6 +407,46 @@ const handlers: Record<string, (...args: any[]) => Promise<unknown> | unknown> =
 
   openExternal(url: string) {
     openExternal(String(url));
+  },
+
+  async exportContacts(q: Partial<ContactQuery>) {
+    const r = await dlg.save({ defaultPath: path.join(ai.currentSaveDir(), "contacts.csv"), filters: [{ name: "CSV", extensions: ["csv"] }] });
+    if (r.canceled || !r.filePath) return null;
+    fs.writeFileSync(r.filePath, await db<string>("contactsCsv", q));
+    return r.filePath;
+  },
+
+  // ---- AI
+  aiSettings: () => ai.settings(),
+  aiSetSettings: (patch: Parameters<typeof ai.setSettings>[0]) => ai.setSettings(patch ?? {}),
+  aiSetKey: (provider: "claude-api" | "gemini", value: string) => {
+    if (provider !== "claude-api" && provider !== "gemini") throw new Error("Unknown connection.");
+    return ai.setKey(provider, String(value ?? ""));
+  },
+  aiModels: (provider: "claude-code" | "claude-api" | "gemini") => ai.models(provider),
+  aiRecheckClaude: () => ai.recheckClaude(),
+  async aiChooseSaveDir() {
+    const r = await dlg.open({ title: "Save AI files to", defaultPath: ai.currentSaveDir(), properties: ["openDirectory", "createDirectory"] });
+    if (r.canceled) return ai.settings();
+    return ai.setSettings({ saveDir: r.filePaths[0] });
+  },
+  aiConnector: (on: boolean) => (on ? ai.installConnector() : ai.removeConnector()),
+  aiChats: (search: string) => ai.call("chats", String(search ?? "")),
+  aiChat: (id: number) => ai.call("chat", id),
+  aiSend: (chatId: number | null, text: string) => ai.call("send", chatId, String(text ?? "")),
+  aiStop: (chatId: number) => ai.call("stop", chatId),
+  aiRename: (id: number, title: string) => ai.call("rename", id, String(title ?? "")),
+  aiDelete: (id: number) => ai.call("remove", id),
+  aiJobs: () => ai.call("jobs"),
+  aiJobAction: (id: number, action: string) => {
+    if (!["start", "pause", "continue", "stop"].includes(action)) throw new Error("Unknown action.");
+    return ai.call("jobAction", id, action);
+  },
+  aiJobCsv: (id: number) => ai.call<string>("jobCsv", id),
+  aiOpenFile(file: string, reveal?: boolean) {
+    if (!ai.isOpenable(String(file))) throw new Error("That file is no longer there.");
+    if (reveal) shell.showItemInFolder(file);
+    else void shell.openPath(file);
   },
 
   setTheme(theme: "system" | "light" | "dark") {

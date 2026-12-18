@@ -1,6 +1,7 @@
 // Indexes queued sources one at a time on its own connection. WAL lets the query worker keep
 // reading while this one writes.
 import { parentPort, workerData } from "node:worker_threads";
+import { backfillContacts } from "../core/contacts";
 import { openDb } from "../core/db";
 import { Indexer } from "../core/indexer";
 import type { Progress } from "../shared/types";
@@ -23,7 +24,14 @@ async function loop(): Promise<void> {
         .prepare("SELECT id FROM source WHERE state IN ('indexing', 'pending') ORDER BY (state = 'indexing') DESC, id LIMIT 1")
         .pluck()
         .get() as number | undefined;
-      if (next === undefined) break;
+      if (next === undefined) {
+        // Nothing to index: fill in contacts for mail indexed before contacts existed.
+        const r = backfillContacts(db);
+        if (r.total) port.postMessage({ type: "contacts", done: r.done, processed: r.processed, total: r.total });
+        if (r.done) break;
+        await new Promise((res) => setImmediate(res));
+        continue;
+      }
       current = next;
       stopCurrent = false;
       let last = 0;

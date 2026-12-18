@@ -45,6 +45,7 @@ export const api = {
   setEncryption: (pass: string) => call<AppState>("setEncryption", pass),
   chooseDataDir: () => call<AppState>("chooseDataDir"),
   openExternal: (url: string) => call<void>("openExternal", url),
+  checkUpdates: () => call<{ current: string; latest: string; newer: boolean; url: string; publishedAt: string }>("checkUpdates"),
 
   listSources: () => call<SourceRow[]>("listSources"),
   addFiles: (paths?: string[]) => call<{ added: number; skipped: string[] }>("addFiles", paths),

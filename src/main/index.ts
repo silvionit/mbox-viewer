@@ -409,6 +409,24 @@ const handlers: Record<string, (...args: any[]) => Promise<unknown> | unknown> =
     openExternal(String(url));
   },
 
+  /** Asks GitHub for the latest release. Only ever runs when the user presses Check for updates. */
+  async checkUpdates() {
+    const res = await fetch("https://api.github.com/repos/silvionit/mbox-viewer/releases/latest", {
+      headers: { accept: "application/vnd.github+json", "user-agent": "MboxViewer" },
+      signal: AbortSignal.timeout(15_000),
+    }).catch(() => null);
+    if (!res) throw new Error("Could not reach GitHub.");
+    if (res.status === 404) throw new Error("No releases have been published yet.");
+    if (!res.ok) throw new Error(`GitHub returned ${res.status}.`);
+    const r = (await res.json()) as { tag_name: string; html_url: string; published_at: string };
+    const latest = String(r.tag_name).replace(/^v/, "");
+    const current = app.getVersion();
+    const num = (v: string) => v.split(/[.-]/).slice(0, 3).map((x) => Number(x) || 0);
+    const [a, b] = [num(latest), num(current)];
+    const newer = a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+    return { current, latest, newer: newer > 0, url: String(r.html_url), publishedAt: r.published_at };
+  },
+
   async exportContacts(q: Partial<ContactQuery>) {
     const r = await dlg.save({ defaultPath: path.join(ai.currentSaveDir(), "contacts.csv"), filters: [{ name: "CSV", extensions: ["csv"] }] });
     if (r.canceled || !r.filePath) return null;

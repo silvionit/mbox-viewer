@@ -17,7 +17,7 @@ an mbox file.
 | Size | 14 GB, expected as a single "All mail" mbox |
 | Platform | Windows 11 only |
 | Audience | Personal use (assumed) — no code signing, no auto-updater |
-| Network | None required. Opt-in exceptions: remote images per message, and the AI panel (section 13) when a connection is chosen |
+| Network | None required. Opt-in exceptions: remote images per message, the AI panel (section 13) when a connection is chosen, and Settings → Check for updates (one request to the GitHub releases API, only when pressed) |
 
 Consequences of these inputs:
 

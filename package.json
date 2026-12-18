@@ -2,7 +2,9 @@
   "name": "mbox-viewer",
   "productName": "Mbox Viewer",
   "version": "0.2.0",
-  "description": "Offline viewer and search for mbox email archives",
+  "description": "Read, search and question mbox email archives on Windows",
+  "homepage": "https://mbox.atroesx.com/",
+  "repository": "github:silvionit/mbox-viewer",
   "private": true,
   "main": "out/main/index.js",
   "scripts": {
@@ -11,7 +13,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
     "start": "electron-vite preview",
-    "dist": "electron-vite build && electron-builder --win --x64"
+    "dist": "electron-vite build && electron-builder --win --x64",
+    "release": "node scripts/release.mjs"
   },
   "dependencies": {
     "better-sqlite3-multiple-ciphers": "^13.1.1"

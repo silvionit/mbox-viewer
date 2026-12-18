@@ -119,6 +119,30 @@ unsigned, so Windows SmartScreen will ask before running them the first time. Th
 unpacks itself to a temporary folder on each launch, so it starts more slowly than the installed
 app.
 
+### Releasing
+
+Downloads are published as [GitHub releases](https://github.com/silvionit/mbox-viewer/releases),
+which the website links to.
+
+1. Note each change under **Unreleased** in [CHANGELOG.md](CHANGELOG.md) as you go.
+2. On an up-to-date `master` with nothing uncommitted:
+
+   ```bash
+   npm run release -- patch
+   ```
+
+   (`minor`, `major` or an exact version like `1.0.0` also work.) This bumps the version, dates the
+   changelog, commits, tags `vX.Y.Z` and pushes.
+3. The tag starts [.github/workflows/release.yml](.github/workflows/release.yml) on GitHub's Windows
+   runners: typecheck, tests, build, then a release named after the version with
+   `Mbox-Viewer-Setup.exe`, `Mbox-Viewer-Portable.exe`, `SHA256SUMS.txt`, and that version's
+   changelog as the notes. The names stay the same in every release, so
+   `releases/latest/download/Mbox-Viewer-Setup.exe` always gets the newest version.
+
+To rebuild an existing tag, run the workflow by hand from the Actions tab and give it the tag.
+
+Users find new versions with **Settings → Check for updates**, which asks GitHub only when pressed.
+
 Other scripts:
 
 - `node scripts/make-sample.mjs out.mbox 3000` — a synthetic Takeout-style mailbox for testing.

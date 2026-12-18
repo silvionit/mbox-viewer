@@ -154,10 +154,7 @@ export function Settings({
 
         {ai && <AiSection ai={ai} onAi={onAi} fail={fail} />}
 
-        <div className="field">
-          <label>Version</label>
-          <span className="val">{state.version}</span>
-        </div>
+        <UpdateField version={state.version} />
 
         <div className="actions">
           <button className="btn" disabled={busy} onClick={onClose}>
@@ -360,5 +357,44 @@ function AiSection({ ai, onAi, fail }: { ai: AiSettings; onAi: (s: AiSettings) =
         )}
       </div>
     </>
+  );
+}
+
+function UpdateField({ version }: { version: string }) {
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<Awaited<ReturnType<typeof api.checkUpdates>> | null>(null);
+  const [error, setError] = useState("");
+  const check = () => {
+    setBusy(true);
+    setError("");
+    api.checkUpdates().then(
+      (r) => {
+        setBusy(false);
+        setResult(r);
+      },
+      (e) => {
+        setBusy(false);
+        setError(String(e.message ?? e));
+      },
+    );
+  };
+  return (
+    <div className="field">
+      <label>Version</label>
+      <span className="val">
+        {version}
+        {result && (result.newer ? <b style={{ color: "var(--accent)" }}> · {result.latest} available</b> : <span className="dim"> · up to date</span>)}
+        {error && <span style={{ color: "var(--danger)" }}> · {error}</span>}
+      </span>
+      {result?.newer ? (
+        <button className="btn primary" onClick={() => api.openExternal(result.url)}>
+          <Icon name="download" /> Download {result.latest}
+        </button>
+      ) : (
+        <button className="btn" disabled={busy} onClick={check}>
+          {busy ? "Checking…" : "Check for updates"}
+        </button>
+      )}
+    </div>
   );
 }

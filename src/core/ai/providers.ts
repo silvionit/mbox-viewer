@@ -353,17 +353,49 @@ export async function geminiTurn(a: ChatArgs<any>): Promise<void> {
 
 // ---------------------------------------------------------------- Claude Code
 
+const WIN = process.platform === "win32";
+
+/** Folders Claude Code's installers use on a Mac or Linux. Apps opened from the Dock get a bare PATH, so these are checked by name. */
+function unixBinDirs(home = os.homedir()): string[] {
+  return [
+    path.join(home, ".local", "bin"),
+    path.join(home, ".claude", "local"),
+    "/opt/homebrew/bin",
+    "/usr/local/bin",
+    path.join(home, ".npm-global", "bin"),
+    path.join(home, ".volta", "bin"),
+    path.join(home, ".bun", "bin"),
+  ];
+}
+
+/** Where a login shell would find claude, for installs in places this file does not know. */
+function loginShellClaude(): string | null {
+  try {
+    const shell = process.env.SHELL || "/bin/zsh";
+    const r = spawnSync(shell, ["-ilc", "command -v claude"], { encoding: "utf8", timeout: 10000, env: cleanEnv() });
+    const p = (r.stdout ?? "").trim().split("\n").pop() ?? "";
+    return r.status === 0 && p.startsWith("/") ? p : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Finds the user's Claude Code: PATH first, then where its installers put it. */
 export function findClaude(): { path: string; version: string } | null {
   const home = os.homedir();
   const dirs = (process.env.PATH ?? "").split(path.delimiter).filter(Boolean);
-  const candidates = [
-    ...dirs.flatMap((d) => [path.join(d, "claude.exe"), path.join(d, "claude.cmd")]),
-    path.join(home, ".local", "bin", "claude.exe"),
-    path.join(process.env.APPDATA ?? path.join(home, "AppData", "Roaming"), "npm", "claude.cmd"),
-    path.join(process.env.LOCALAPPDATA ?? path.join(home, "AppData", "Local"), "Programs", "claude", "claude.exe"),
-  ];
+  const candidates = WIN
+    ? [
+        ...dirs.flatMap((d) => [path.join(d, "claude.exe"), path.join(d, "claude.cmd")]),
+        path.join(home, ".local", "bin", "claude.exe"),
+        path.join(process.env.APPDATA ?? path.join(home, "AppData", "Roaming"), "npm", "claude.cmd"),
+        path.join(process.env.LOCALAPPDATA ?? path.join(home, "AppData", "Local"), "Programs", "claude", "claude.exe"),
+      ]
+    : [...dirs, ...unixBinDirs(home)].map((d) => path.join(d, "claude"));
+  const tried = new Set<string>();
   for (const c of candidates) {
+    if (tried.has(c)) continue;
+    tried.add(c);
     if (!fs.existsSync(c)) continue;
     try {
       const r = spawnSync(c, ["--version"], { encoding: "utf8", timeout: 15000, windowsHide: true, shell: c.endsWith(".cmd"), env: cleanEnv() });
@@ -371,6 +403,14 @@ export function findClaude(): { path: string; version: string } | null {
       if (r.status === 0 && version) return { path: c, version };
     } catch {
       /* try the next */
+    }
+  }
+  if (!WIN) {
+    const p = loginShellClaude();
+    if (p && !tried.has(p)) {
+      const r = spawnSync(p, ["--version"], { encoding: "utf8", timeout: 15000, env: cleanEnv() });
+      const version = (r.stdout ?? "").trim().split(/\s/)[0];
+      if (r.status === 0 && version) return { path: p, version };
     }
   }
   return null;
@@ -415,6 +455,8 @@ function quoteArg(a: string): string {
 export function cleanEnv(env: NodeJS.ProcessEnv = process.env): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [k, v] of Object.entries(env)) if (v !== undefined && !/^(CLAUDE|ANTHROPIC)/i.test(k)) out[k] = v;
+  // On a Mac, an app opened from the Dock has a bare PATH; an npm-installed claude needs node on it.
+  if (!WIN) out.PATH = [...new Set([...(out.PATH ?? "").split(":").filter(Boolean), ...unixBinDirs(), "/usr/bin", "/bin"])].join(":");
   return out;
 }
 
@@ -438,6 +480,8 @@ export function runClaude(r: ClaudeRun): Promise<{ stdout: string; stderr: strin
       windowsHide: true,
       shell: cmd,
       env: { ...cleanEnv(), ...r.env },
+      // Its own process group on a Mac, so Stop ends Claude Code and anything it started.
+      detached: !WIN,
     });
     let stdout = "";
     let stderr = "";
@@ -463,7 +507,8 @@ export function runClaude(r: ClaudeRun): Promise<{ stdout: string; stderr: strin
     child.stderr.on("data", (d: string) => (stderr += d));
     const abort = () => {
       try {
-        if (process.platform === "win32" && child.pid) spawnSync("taskkill", ["/pid", String(child.pid), "/t", "/f"], { windowsHide: true });
+        if (WIN && child.pid) spawnSync("taskkill", ["/pid", String(child.pid), "/t", "/f"], { windowsHide: true });
+        else if (child.pid) process.kill(-child.pid, "SIGTERM");
         else child.kill();
       } catch {
         /* already gone */

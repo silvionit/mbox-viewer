@@ -196,7 +196,8 @@ const ALLOWED_EXT = new Set([".md", ".csv", ".txt", ".html", ".json", ".tsv"]);
 
 /** Writes into the save folder only, never anywhere else. */
 export function writeSafe(dir: string, filename: string, content: string, defaultExt = ".md"): string {
-  let name = safeFileName(path.basename(String(filename || "report")), "report");
+  // Either separator, on any system: a name like "..\\x" must not climb out of the folder on a Mac.
+  let name = safeFileName(String(filename || "report").split(/[\\/]/).pop() || "report", "report");
   if (!ALLOWED_EXT.has(path.extname(name).toLowerCase())) name += defaultExt;
   fs.mkdirSync(dir, { recursive: true });
   const p = uniquePath(dir, name);

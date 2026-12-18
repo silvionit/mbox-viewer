@@ -15,7 +15,7 @@ export interface AiConfig {
   cap?: number;
   saveDir?: string;
   enrich?: boolean;
-  /** API keys, encrypted with Windows DPAPI through safeStorage, base64. */
+  /** API keys, encrypted through safeStorage (Windows DPAPI, or the Mac Keychain), base64. */
   keys?: { "claude-api"?: string; gemini?: string };
 }
 
@@ -172,7 +172,7 @@ export async function setKey(provider: "claude-api" | "gemini", key: string): Pr
   let models: string[] = [];
   if (!k) delete c.keys[provider];
   else {
-    if (!safeStorage.isEncryptionAvailable()) throw new Error("Windows cannot protect the key on this PC, so it was not saved.");
+    if (!safeStorage.isEncryptionAvailable()) throw new Error(process.platform === "darwin" ? "The Keychain could not protect the key, so it was not saved." : "Windows cannot protect the key on this PC, so it was not saved.");
     models = await modelsFor(provider, { [provider]: k });
     c.keys[provider] = safeStorage.encryptString(k).toString("base64");
     // First key for a provider: pick its default models.
@@ -216,6 +216,11 @@ export function currentSaveDir(): string {
 const ENTRY = "mbox-viewer";
 
 function desktopConfigPath(): string | null {
+  if (process.platform === "darwin") {
+    // Documented location for the Claude desktop app on a Mac.
+    const dir = path.join(os.homedir(), "Library", "Application Support", "Claude");
+    return fs.existsSync(dir) ? path.join(dir, "claude_desktop_config.json") : null;
+  }
   const roaming = process.env.APPDATA || path.join(os.homedir(), "AppData", "Roaming");
   const local = process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local");
   const candidates: string[] = [];

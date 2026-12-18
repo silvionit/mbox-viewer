@@ -8,11 +8,13 @@ import * as ai from "./ai";
 
 const isDev = !!process.env.ELECTRON_RENDERER_URL;
 
-// Everything the app writes lives under %LOCALAPPDATA%: the index runs to gigabytes and must not
-// sit in a roaming profile or a synced folder.
+// Everything the app writes lives under %LOCALAPPDATA% on Windows and ~/Library/Application Support
+// on a Mac: the index runs to gigabytes and must not sit in a roaming profile or a synced folder.
 // The portable build keeps its data in a folder beside the exe instead, so it leaves nothing behind.
 const portableDir = process.env.PORTABLE_EXECUTABLE_DIR;
-const baseDir = process.env.MBOXVIEWER_HOME || (portableDir && path.join(portableDir, "MboxViewerData")) || path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local"), "MboxViewer");
+const isMac = process.platform === "darwin";
+const osDataDir = process.platform === "win32" ? process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local") : app.getPath("appData");
+const baseDir = process.env.MBOXVIEWER_HOME || (portableDir && path.join(portableDir, "MboxViewerData")) || path.join(osDataDir, "MboxViewer");
 fs.mkdirSync(baseDir, { recursive: true });
 app.setPath("userData", path.join(baseDir, "app"));
 
@@ -34,6 +36,8 @@ const dataDir = () => config.dataDir || baseDir;
 const dbPath = () => path.join(dataDir(), "index.db");
 
 let win: BrowserWindow | null = null;
+/** Set once startup has opened the index and made the first window. */
+let started = false;
 let key = "";
 let locked = false;
 let encrypted = false;
@@ -207,9 +211,9 @@ function printHtml(d: MessageDetail): string {
   return `<!doctype html><html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
 <style>
-  .mv-head{font:13px/1.5 Segoe UI,sans-serif;border-bottom:1px solid #999;margin-bottom:16px;padding-bottom:10px;color:#000}
+  .mv-head{font:13px/1.5 "Segoe UI",-apple-system,system-ui,sans-serif;border-bottom:1px solid #999;margin-bottom:16px;padding-bottom:10px;color:#000}
   .mv-head h1{font-size:17px;margin:0 0 8px} .mv-head th{text-align:left;padding-right:12px;color:#555;font-weight:400;vertical-align:top}
-  pre{white-space:pre-wrap;word-wrap:break-word;font:13px/1.5 Consolas,monospace}
+  pre{white-space:pre-wrap;word-wrap:break-word;font:13px/1.5 Consolas,Menlo,monospace}
 </style></head><body>
 <div class="mv-head"><h1>${esc(d.subject || "(no subject)")}</h1><table>
 ${row("From", d.from)}${row("To", d.to)}${row("Cc", d.cc)}${row("Date", when)}
@@ -262,8 +266,24 @@ async function openIndex(): Promise<void> {
     encrypted = !!key;
     startIndexer();
     ai.startAi();
+    flushOpenFiles();
   }
 }
+
+// Files handed to the app by Finder (double-click, Open With, a drop on the Dock icon). They can
+// arrive before the index is open, or while it is locked, so they wait here until it is.
+const openQueue: string[] = [];
+function flushOpenFiles(): void {
+  if (!dbWorker || locked || !openQueue.length) return;
+  const paths = openQueue.splice(0);
+  void Promise.resolve(handlers.addFiles(paths)).catch((e: Error) => send("app-error", String(e.message ?? e)));
+}
+app.on("open-file", (e, p) => {
+  e.preventDefault();
+  openQueue.push(p);
+  flushOpenFiles();
+  if (started && !win) createWindow();
+});
 
 ai.initAi({
   config: () => config.ai ?? {},
@@ -304,7 +324,8 @@ const handlers: Record<string, (...args: any[]) => Promise<unknown> | unknown> =
     if (!list) {
       const r = await dlg.open({
         title: "Add mbox files",
-        properties: ["openFile", "multiSelections"],
+        // On a Mac an Apple Mail export is a ".mbox" package, which the dialog treats as a file.
+        properties: ["openFile", "multiSelections", ...(isMac ? (["openDirectory"] as const) : [])],
         filters: [
           { name: "Mailbox files", extensions: ["mbox", "mbx", "eml", "*"] },
           { name: "All files", extensions: ["*"] },
@@ -617,10 +638,59 @@ async function automate(file: string): Promise<void> {
   }
 }
 
+/** The Mac menu bar. Without an Edit menu, ⌘C, ⌘V and ⌘A do nothing in text boxes. */
+function macMenu(): Menu {
+  const toWindow = (action: string) => () => {
+    if (!win) createWindow();
+    send("menu", action);
+  };
+  return Menu.buildFromTemplate([
+    {
+      label: app.name,
+      submenu: [
+        { role: "about" },
+        { type: "separator" },
+        { label: "Settings…", accelerator: "Cmd+,", click: toWindow("settings") },
+        { type: "separator" },
+        { role: "services" },
+        { type: "separator" },
+        { role: "hide" },
+        { role: "hideOthers" },
+        { role: "unhide" },
+        { type: "separator" },
+        { role: "quit" },
+      ],
+    },
+    {
+      label: "File",
+      submenu: [
+        { label: "Add Mailbox…", accelerator: "Cmd+O", click: toWindow("add-files") },
+        { label: "Add Folder…", accelerator: "Cmd+Shift+O", click: toWindow("add-folder") },
+        { type: "separator" },
+        { role: "close" },
+      ],
+    },
+    { role: "editMenu" },
+    {
+      label: "View",
+      submenu: [
+        { label: "Ask AI", accelerator: "Cmd+Shift+A", click: toWindow("ai") },
+        { label: "Light or Dark", accelerator: "Cmd+Shift+L", click: toWindow("theme") },
+        { type: "separator" },
+        ...(isDev ? ([{ role: "reload" }, { role: "toggleDevTools" }, { type: "separator" }] as const) : []),
+        { role: "togglefullscreen" },
+      ],
+    },
+    { role: "windowMenu" },
+    { role: "help", submenu: [{ label: "Mbox Viewer Website", click: () => openExternal("https://mbox.atroesx.com/") }] },
+  ]);
+}
+
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on("second-instance", () => {
+    if (!win && started) createWindow();
     if (win) {
       if (win.isMinimized()) win.restore();
       win.focus();
@@ -629,7 +699,8 @@ if (!app.requestSingleInstanceLock()) {
 
   app.whenReady().then(async () => {
     nativeTheme.themeSource = config.theme ?? "system";
-    if (!isDev) Menu.setApplicationMenu(null);
+    if (isMac) Menu.setApplicationMenu(macMenu());
+    else if (!isDev) Menu.setApplicationMenu(null);
 
     // The app itself is offline. The one thing allowed out is an image a message asks for, and the
     // reading pane's own policy blocks those until "Load images" is pressed.
@@ -650,9 +721,16 @@ if (!app.requestSingleInstanceLock()) {
       return;
     }
     createWindow();
+    started = true;
   });
 
-  app.on("window-all-closed", () => app.quit());
+  // A Mac app stays open with no window, and the Dock icon brings the window back.
+  app.on("window-all-closed", () => {
+    if (!isMac) app.quit();
+  });
+  app.on("activate", () => {
+    if (started && !win) createWindow();
+  });
 
   let quitting = false;
   app.on("before-quit", (e) => {

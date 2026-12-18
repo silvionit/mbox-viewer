@@ -101,6 +101,7 @@ export const api = {
   aiJobCsv: (id: number) => call<string>("aiJobCsv", id),
   aiOpenFile: (path: string, reveal = false) => call<void>("aiOpenFile", path, reveal),
   onAiEvent: (cb: (e: AiEvent) => void) => bridge.on("ai-event", cb),
+  onMenu: (cb: (action: string) => void) => bridge.on("menu", cb),
   onContactsProgress: (cb: (p: { done: boolean; processed: number; total: number }) => void) => bridge.on("contacts-progress", cb),
 
   exportMessages: (target: ExportTarget, format: ExportFormat) => call<ExportResult>("exportMessages", target, format),

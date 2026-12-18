@@ -15,7 +15,7 @@ an mbox file.
 |---|---|
 | Source | Google Takeout (Gmail) |
 | Size | 14 GB, expected as a single "All mail" mbox |
-| Platform | Windows 11 only |
+| Platform | Windows 11; Mac (macOS 12 or later, Apple silicon and Intel) from 0.3.0 — see section 14 |
 | Audience | Personal use (assumed) — no code signing, no auto-updater |
 | Network | None required. Opt-in exceptions: remote images per message, the AI panel (section 13) when a connection is chosen, and Settings → Check for updates (one request to the GitHub releases API, only when pressed) |
 
@@ -163,7 +163,7 @@ file; `.sbd` nesting is not reconstructed.
 
 ### 6.15 Theme
 - Light and dark through CSS custom properties; no hardcoded colours.
-- Follows the Windows setting by default; a manual override is remembered.
+- Follows the system setting by default; a manual override is remembered.
 - Email HTML keeps its own colours on a light background in both themes, with a per-message
   option to force dark.
 
@@ -177,7 +177,7 @@ file; `.sbd` nesting is not reconstructed.
   chooses in section 13.
 - Modifying, repairing or compacting mbox files.
 - Outlook `.pst` / `.ost`.
-- macOS and Linux builds, code signing, auto-update.
+- Linux builds, code signing, Apple notarisation, the Mac App Store, auto-update.
 - Changing Gmail read state or labels.
 
 ## 8. Build order
@@ -383,3 +383,49 @@ Settings: `config.json` gains `ai` (connection, models, cap, save folder, encryp
   saved sign-in had expired, so the run stopped at authentication), real Claude API and Gemini
   calls (covered by tests against a fake service written to the documented request and response formats), and **Add to Claude** against the Store
   version of the Claude desktop app, whose settings file location is inferred.
+
+## 14. Mac version (added 2026-12-18)
+
+The same app, built for macOS from the same code. No separate codebase.
+
+### 14.1 Distribution
+- One universal `.dmg` (Apple silicon and Intel), macOS 12 or later, attached to each GitHub release
+  as `Mbox-Viewer-Mac.dmg`. Built on GitHub's Mac runners.
+- **Ad-hoc signed, not notarised.** Decision (Resolved): no Apple Developer account. Consequences
+  accepted: a downloaded copy is blocked on first open until the user presses Open Anyway in System
+  Settings → Privacy & Security, once per new version; the Keychain may ask once more after each
+  update before the app can read a saved API key. The site and release notes describe the steps.
+- No portable build on a Mac; the app is dragged to Applications.
+- Not in the Mac App Store: its sandbox would stop the app opening mailboxes anywhere on disk and
+  starting Claude Code.
+
+### 14.2 Behaviour that differs on a Mac
+- **Menu bar** with the app menu (About, Settings ⌘,, Hide, Quit), File (Add Mailbox ⌘O, Add
+  Folder ⇧⌘O), Edit (needed for ⌘C/⌘V/⌘A in text boxes), View (Ask AI ⇧⌘A, Light or Dark ⇧⌘L),
+  Window and Help.
+- **⌘ replaces Ctrl** for find (⌘F), select all (⌘A) and adding to a selection (⌘-click).
+- **Closing the window keeps the app running**; the Dock icon brings it back.
+- **Opening `.mbox` files** by double-click, Open With or a drop on the Dock icon adds them. They
+  wait until the index is open or unlocked.
+- **Data folder** is `~/Library/Application Support/MboxViewer/`, which iCloud does not sync.
+- **API keys** are protected by the Keychain through Electron's safeStorage.
+- **Labels** say Show in Finder; fonts fall back to the Mac system font and Menlo.
+
+### 14.3 Apple Mail exports
+- Apple Mail exports each mailbox as a `Name.mbox` package holding a file called `mbox` (plus a
+  `table_of_contents` the app ignores), and several mailboxes as a folder of these, nested for
+  sub-mailboxes. Adding a package or such a folder adds each `mbox` file inside as its own source,
+  named after its mailbox. A folder with no packages inside is still read as Maildir or `.eml`.
+
+### 14.4 AI on a Mac
+- **Claude Code** is looked for on PATH, then in `~/.local/bin`, `~/.claude/local`,
+  `/opt/homebrew/bin`, `/usr/local/bin` and the npm, Volta and Bun folders, then by asking the
+  user's login shell. Apps opened from the Dock get a bare PATH, so these folders are also added to
+  the PATH Claude Code starts with. It runs in its own process group, so Stop ends everything it
+  started.
+- **Add to Claude** writes `~/Library/Application Support/Claude/claude_desktop_config.json`, the
+  documented location, after backing it up.
+
+### 14.5 Not verified
+- Built and tested on GitHub's Mac runners only. Running the app, its menus, the Keychain, Claude
+  Code, Add to Claude and Open Anyway on a real Mac is the first pre-release's job.

@@ -1,7 +1,7 @@
 # Mbox Viewer
 
-A Windows desktop app for reading and searching mbox email archives, built for Google Takeout
-exports. It never sends mail, never connects to an account, and never modifies an mbox. It works
+A desktop app for Windows and Mac for reading and searching mbox email archives, built for Google
+Takeout exports. It never sends mail, never connects to an account, and never modifies an mbox. It works
 offline; the one exception is the optional AI panel, which talks to the AI service you choose.
 
 The full specification is in [docs/spec.md](docs/spec.md).
@@ -71,17 +71,21 @@ instructions, and the tools cannot change or delete anything.
 | Key | Does |
 |---|---|
 | `↑` `↓` or `j` `k` | move through the list |
-| `Shift`+`↑`/`↓`, `Ctrl`+click | select several |
+| `Shift`+`↑`/`↓`, `Ctrl`+click (`⌘`+click on a Mac) | select several |
 | `/` | search |
 | `Esc` | clear search / close find |
 | `s` | star |
 | `t` | tags |
 | `u` | show original |
-| `Ctrl`+`F` | find in the open message |
+| `Ctrl`+`F` (`⌘`+`F`) | find in the open message |
+
+On a Mac the menu bar also has Settings (`⌘`+`,`), Add Mailbox (`⌘`+`O`), Add Folder
+(`⌘`+`Shift`+`O`), Ask AI (`⌘`+`Shift`+`A`) and Light or Dark (`⌘`+`Shift`+`L`).
 
 ## Where things are kept
 
-Everything the installed app writes is under `%LOCALAPPDATA%\MboxViewer\`. The portable exe uses a
+Everything the installed app writes is under `%LOCALAPPDATA%\MboxViewer\` on Windows and
+`~/Library/Application Support/MboxViewer/` on a Mac. The portable exe uses a
 `MboxViewerData` folder beside itself instead, so keep it somewhere with room for the index and
 outside a synced folder.
 
@@ -89,7 +93,7 @@ outside a synced folder.
   large archive. Move it under **Settings → Index location**; encrypt it under **Settings →
   Encryption**.
 - `config.json` — theme, window size, index location, AI settings. API keys are stored there
-  encrypted with Windows (DPAPI), readable only by your Windows account.
+  encrypted by the system (Windows DPAPI, or the Mac Keychain), readable only by your own account.
 - `ai\` — scratch files for the Claude subscription connection.
 
 The mbox files stay where they are and are only ever opened for reading. Removing a source deletes
@@ -119,6 +123,17 @@ unsigned, so Windows SmartScreen will ask before running them the first time. Th
 unpacks itself to a temporary folder on each launch, so it starts more slowly than the installed
 app.
 
+```bash
+npm run dist:mac
+```
+
+`npm run dist:mac` only works on a Mac. It writes `Mbox Viewer <version>.dmg` to `release/`: one
+universal app for Apple silicon and Intel, ad-hoc signed and not notarised (there is no Apple
+Developer account). A copy downloaded from the internet is blocked on first open until the user
+presses **Open Anyway** in System Settings → Privacy & Security; one you build yourself opens
+normally. The GitHub release workflow builds it on GitHub's Mac runners, so a Mac is not needed to
+publish one.
+
 ### Releasing
 
 Downloads are published as [GitHub releases](https://github.com/silvionit/mbox-viewer/releases),
@@ -133,11 +148,15 @@ which the website links to.
 
    (`minor`, `major` or an exact version like `1.0.0` also work.) This bumps the version, dates the
    changelog, commits, tags `vX.Y.Z` and pushes.
-3. The tag starts [.github/workflows/release.yml](.github/workflows/release.yml) on GitHub's Windows
-   runners: typecheck, tests, build, then a release named after the version with
-   `Mbox-Viewer-Setup.exe`, `Mbox-Viewer-Portable.exe`, `SHA256SUMS.txt`, and that version's
-   changelog as the notes. The names stay the same in every release, so
+3. The tag starts [.github/workflows/release.yml](.github/workflows/release.yml), which builds on
+   GitHub's Windows and Mac runners (typecheck, tests, build on each), then publishes a release
+   named after the version with `Mbox-Viewer-Setup.exe`, `Mbox-Viewer-Portable.exe`,
+   `Mbox-Viewer-Mac.dmg`, `SHA256SUMS.txt`, and that version's changelog as the notes. The names stay the same in every release, so
    `releases/latest/download/Mbox-Viewer-Setup.exe` always gets the newest version.
+
+A version with a suffix, such as `npm run release -- 0.3.0-beta.1`, is published as a
+**pre-release**: it never becomes "latest", so the website and Check for updates keep offering the
+last full release, and it leaves the changelog alone (its notes are the **Unreleased** section).
 
 To rebuild an existing tag, run the workflow by hand from the Actions tab and give it the tag.
 
@@ -146,7 +165,8 @@ Users find new versions with **Settings → Check for updates**, which asks GitH
 Other scripts:
 
 - `node scripts/make-sample.mjs out.mbox 3000` — a synthetic Takeout-style mailbox for testing.
-- `node scripts/make-icon.mjs` — regenerates `build/icon.ico`.
+- `node scripts/make-icon.mjs` — regenerates `build/icon.ico`, `build/icon.png` and the Mac icon
+  `build/icon-mac.png`.
 
 ### Layout
 

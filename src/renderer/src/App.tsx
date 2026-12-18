@@ -7,7 +7,7 @@ import { ReadingPane } from "./ReadingPane";
 import { Lock, Settings } from "./Settings";
 import { Sidebar, View } from "./Sidebar";
 import { Icon, Splitter, Toast, Toasts } from "./ui";
-import { loadPref, num, opValue, savePref } from "./util";
+import { loadPref, modKey, num, opValue, savePref } from "./util";
 import { AttachmentsView, ContactsView, ErrorsView, RawBytes, SendersView } from "./Views";
 
 const prefersDark = window.matchMedia("(prefers-color-scheme: dark)");
@@ -167,7 +167,7 @@ function Main({ state, setState, theme }: { state: AppState; setState: (s: AppSt
     const onKey = (e: KeyboardEvent) => {
       const el = document.activeElement as HTMLElement | null;
       const typing = !!el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT");
-      if (e.ctrlKey && e.key.toLowerCase() === "f") {
+      if (modKey(e) && e.key.toLowerCase() === "f") {
         e.preventDefault();
         if (view === "mail" ? openRow : attRow) setFindOpen(true);
         return;
@@ -205,7 +205,7 @@ function Main({ state, setState, theme }: { state: AppState; setState: (s: AppSt
     return () => window.removeEventListener("keydown", onKey);
   }, [view, openRow, attRow, findOpen, search, settings]);
 
-  // Drag files in from Explorer
+  // Drag files in from Explorer or Finder
   useEffect(() => {
     let depth = 0;
     const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes("Files");
@@ -253,6 +253,19 @@ function Main({ state, setState, theme }: { state: AppState; setState: (s: AppSt
     setTerms(t);
     setFindOpen(false);
   }, []);
+
+  // The Mac menu bar's commands.
+  useEffect(
+    () =>
+      api.onMenu((action) => {
+        if (action === "settings") setSettings(true);
+        else if (action === "add-files") api.addFiles().then(refreshAll, fail);
+        else if (action === "add-folder") api.addFolder().then(refreshAll, fail);
+        else if (action === "ai") setAiMode(aiMode === "collapsed" ? "open" : "collapsed");
+        else if (action === "theme") api.setTheme(theme === "dark" ? "light" : "dark").then(setState, fail);
+      }),
+    [refreshAll, fail, aiMode, setAiMode, theme, setState],
+  );
 
   const openMessage = useCallback(
     (id: number) => {

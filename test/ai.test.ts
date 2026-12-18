@@ -9,7 +9,7 @@ import { defaultModel, limitReset, parseItems } from "../src/core/ai/providers";
 import { backfillContacts, companyFromDomain, isAutomated, ownText, parseSignature, signatureBlock } from "../src/core/contacts";
 import { DB, openDb } from "../src/core/db";
 import { Indexer } from "../src/core/indexer";
-import { Store } from "../src/core/store";
+import { Store, expandMailboxPaths, sourceName } from "../src/core/store";
 import type { AiEvent } from "../src/shared/types";
 import { fake, tmpDir, writeTmp } from "./helpers";
 
@@ -353,5 +353,27 @@ describe("engine", () => {
     await until(() => e.jobs().some((j) => j.kind === "enrich" && j.state === "done"));
     const dana = store.listContacts({ search: "dana", filter: "all", sort: "name", dir: "asc", offset: 0, limit: 5 }).rows[0];
     expect(dana).toMatchObject({ title: "Head of Operations", company: "Acme Logistics", detailsFromAi: true });
+  });
+});
+
+describe("Apple Mail exports", () => {
+  it("are read from the mbox file inside each .mbox package, including nested ones", async () => {
+    const root = path.join(dir, "Export");
+    for (const p of ["Inbox.mbox", "Work.mbox", "Work.mbox/Clients.mbox"]) fs.mkdirSync(path.join(root, p), { recursive: true });
+    fs.writeFileSync(path.join(root, "Inbox.mbox", "mbox"), fake({ subject: "In" }));
+    fs.writeFileSync(path.join(root, "Inbox.mbox", "table_of_contents"), "x");
+    fs.writeFileSync(path.join(root, "Work.mbox", "mbox"), fake({ subject: "Work" }));
+    fs.writeFileSync(path.join(root, "Work.mbox", "Clients.mbox", "mbox"), fake({ subject: "Clients" }));
+    const found = expandMailboxPaths([root]);
+    expect(found.map(sourceName)).toEqual(["Inbox", "Work", "Clients"]);
+    expect(expandMailboxPaths([path.join(root, "Work.mbox", "Clients.mbox")]).map(sourceName)).toEqual(["Clients"]);
+    // A plain folder is passed through for the Maildir / .eml reader.
+    const plain = path.join(dir, "plain");
+    fs.mkdirSync(plain);
+    expect(expandMailboxPaths([plain])).toEqual([plain]);
+    store.addSources([root]);
+    expect(store.listSources().map((s) => `${s.name}:${s.kind}`)).toEqual(["Inbox:mbox", "Work:mbox", "Clients:mbox"]);
+    for (const s of store.listSources()) await new Indexer(db).run(s.id);
+    expect(store.listSources().map((s) => s.messageCount)).toEqual([1, 1, 1]);
   });
 });

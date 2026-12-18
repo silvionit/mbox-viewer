@@ -147,3 +147,9 @@ export function savePref(key: string, value: unknown): void {
 export function opValue(v: string): string {
   return /\s/.test(v) ? `"${v.replace(/"/g, "")}"` : v;
 }
+
+/** True on macOS, where ⌘ takes the place of Ctrl. */
+export const isMac = /Macintosh|Mac OS X/.test(navigator.userAgent);
+/** Ctrl on Windows, ⌘ on a Mac. */
+export const modKey = (e: { ctrlKey: boolean; metaKey?: boolean }) => (isMac ? !!e.metaKey : e.ctrlKey);
+export const revealLabel = isMac ? "Show in Finder" : "Show in Explorer";

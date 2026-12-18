@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import type { FolderRow, Progress, SavedSearch, Scope, SourceRow, TagRow } from "../../shared/types";
 import { api } from "./api";
 import { Icon, Menu } from "./ui";
-import { bytes, duration, loadPref, num, opValue, savePref } from "./util";
+import { bytes, duration, loadPref, num, opValue, revealLabel, savePref } from "./util";
 
 export type View = "mail" | "attachments" | "senders" | "contacts" | "errors";
 
@@ -139,7 +139,7 @@ export function Sidebar(p: Props) {
           >
             {(close) => (
               <div onClick={close}>
-                <button onClick={act(() => api.revealSource(s.path))}>Show in Explorer</button>
+                <button onClick={act(() => api.revealSource(s.path))}>{revealLabel}</button>
                 <button onClick={act(() => api.relocateSource(s.id, s.kind === "dir"))}>Locate…</button>
                 <button onClick={act(() => api.reindexSource(s.id))}>Re-index</button>
                 <hr />

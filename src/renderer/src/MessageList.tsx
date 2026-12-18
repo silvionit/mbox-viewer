@@ -2,7 +2,7 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRe
 import type { ExportFormat, ExportTarget, ListQuery, MessageRow, Scope, SortKey, TagRow } from "../../shared/types";
 import { api } from "./api";
 import { Icon, Menu, VirtualHandle, VirtualList, usePaged } from "./ui";
-import { highlight, matchSnippet, num, shortDate, termsRegex } from "./util";
+import { highlight, matchSnippet, modKey, num, shortDate, termsRegex } from "./util";
 
 export interface ListHandle {
   move(delta: number): void;
@@ -93,7 +93,7 @@ export const MessageList = forwardRef<ListHandle, Props>(function MessageList(p,
     return () => clearTimeout(t);
   }, [current?.id, termsKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const select = (i: number, e?: { ctrlKey: boolean; shiftKey: boolean }) => {
+  const select = (i: number, e?: { ctrlKey: boolean; metaKey?: boolean; shiftKey: boolean }) => {
     const row = get(i);
     if (!row) {
       // Not paged in yet: move there anyway; it opens once its page arrives.
@@ -109,7 +109,7 @@ export const MessageList = forwardRef<ListHandle, Props>(function MessageList(p,
         if (r) next.add(r.id);
       }
       setSelected(next);
-    } else if (e?.ctrlKey) {
+    } else if (e && modKey(e)) {
       const next = new Set(selected);
       if (next.has(row.id)) next.delete(row.id);
       else next.add(row.id);
@@ -365,7 +365,7 @@ export const MessageList = forwardRef<ListHandle, Props>(function MessageList(p,
             else if (e.key === "PageUp") go(cursor - page);
             else if (e.key === "Home") go(0);
             else if (e.key === "End") go(total - 1);
-            else if (e.key === "a" && e.ctrlKey) {
+            else if (e.key === "a" && modKey(e)) {
               e.preventDefault();
               const next = new Set<number>();
               for (let i = 0; i < Math.min(total, 5000); i++) {

@@ -14,7 +14,8 @@
     "test": "vitest run",
     "start": "electron-vite preview",
     "dist": "electron-vite build && electron-builder --win --x64 --publish never",
-    "release": "node scripts/release.mjs"
+    "release": "node scripts/release.mjs",
+    "dist:mac": "electron-vite build && electron-builder --mac --universal --publish never"
   },
   "dependencies": {
     "better-sqlite3-multiple-ciphers": "^13.1.1"
@@ -44,15 +45,20 @@
       "out/**/*",
       "package.json",
       "!node_modules/better-sqlite3-multiple-ciphers/{deps,src,build,binding.gyp}",
-      "!node_modules/better-sqlite3-multiple-ciphers/prebuilds/{darwin,linux,linuxmusl}*",
-      "!node_modules/better-sqlite3-multiple-ciphers/prebuilds/win32-arm64.node"
+      "!node_modules/better-sqlite3-multiple-ciphers/prebuilds/{linux,linuxmusl}*"
     ],
     "win": {
       "target": [
         "nsis",
         "portable"
       ],
-      "icon": "build/icon.ico"
+      "icon": "build/icon.ico",
+      "files": [
+        "out/**/*",
+        "package.json",
+        "!node_modules/better-sqlite3-multiple-ciphers/{deps,src,build,binding.gyp}",
+        "!node_modules/better-sqlite3-multiple-ciphers/prebuilds/{linux,linuxmusl,darwin,win32-arm64}*"
+      ]
     },
     "portable": {
       "artifactName": "Mbox Viewer Portable ${version}.exe"
@@ -63,7 +69,45 @@
       "allowToChangeInstallationDirectory": true,
       "shortcutName": "Mbox Viewer"
     },
-    "asar": false
+    "asar": false,
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
+      "icon": "build/icon-mac.png",
+      "category": "public.app-category.productivity",
+      "files": [
+        "out/**/*",
+        "package.json",
+        "!node_modules/better-sqlite3-multiple-ciphers/{deps,src,build,binding.gyp}",
+        "!node_modules/better-sqlite3-multiple-ciphers/prebuilds/{linux,linuxmusl,win32}*"
+      ],
+      "identity": "-",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "notarize": false,
+      "minimumSystemVersion": "12.0",
+      "fileAssociations": [
+        {
+          "ext": "mbox",
+          "name": "Mailbox",
+          "role": "Viewer"
+        }
+      ],
+      "extendInfo": {
+        "NSHumanReadableCopyright": "Mbox Viewer by Atroesx"
+      },
+      "x64ArchFiles": "**/better-sqlite3-multiple-ciphers/prebuilds/darwin-*.node"
+    },
+    "dmg": {
+      "artifactName": "Mbox Viewer ${version}.dmg",
+      "title": "Mbox Viewer ${version}"
+    }
   },
   "author": "Mbox Viewer"
 }

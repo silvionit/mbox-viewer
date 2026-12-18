@@ -423,7 +423,7 @@ function MailFrame({ html, allowRemote, dark, re, onMarks }: { html: string; all
     const csp = `default-src 'none'; img-src data:${allowRemote ? " https: http:" : ""}; media-src 'none'; style-src 'unsafe-inline'; font-src data:`;
     const invert = dark ? "html{filter:invert(1) hue-rotate(180deg);background:#fff}img,video,picture{filter:invert(1) hue-rotate(180deg)}" : "";
     return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${csp}">
-<style>html{background:#fff}body{margin:0;padding:12px 20px 20px;font:14px/1.5 "Segoe UI",system-ui,sans-serif;color:#1c1f24;overflow-wrap:anywhere;overflow-y:hidden}
+<style>html{background:#fff}body{margin:0;padding:12px 20px 20px;font:14px/1.5 "Segoe UI",-apple-system,system-ui,sans-serif;color:#1c1f24;overflow-wrap:anywhere;overflow-y:hidden}
 img{max-width:100%;height:auto}table{max-width:100%}pre{white-space:pre-wrap}a{color:#0b57d0}
 mark[data-mv]{background:#ffe066;color:#1c1f24}mark[data-mv].cur{background:#ff9632}${invert}</style></head><body>${html}</body></html>`;
   }, [html, allowRemote, dark]);
@@ -447,7 +447,7 @@ mark[data-mv]{background:#ffe066;color:#1c1f24}mark[data-mv].cur{background:#ff9
       }
     };
     const key = (e: KeyboardEvent) => {
-      window.dispatchEvent(new KeyboardEvent("keydown", { key: e.key, ctrlKey: e.ctrlKey, shiftKey: e.shiftKey, altKey: e.altKey, bubbles: true }));
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: e.key, ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey, altKey: e.altKey, bubbles: true }));
     };
     const submit = (e: Event) => e.preventDefault();
     doc.addEventListener("click", click);

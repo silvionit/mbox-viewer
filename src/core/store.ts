@@ -137,7 +137,7 @@ export class Store {
         missing = true;
       }
       const { mtime, ...rest } = r;
-      return { ...rest, name: path.basename(r.path), missing, changed };
+      return { ...rest, name: sourceName(r.path), missing, changed };
     });
   }
 
@@ -145,7 +145,7 @@ export class Store {
     const insert = this.db.prepare("INSERT OR IGNORE INTO source(path, kind, size, mtime, added_at) VALUES(?,?,?,?,?)");
     let added = 0;
     const skipped: string[] = [];
-    for (const p of paths) {
+    for (const p of expandMailboxPaths(paths)) {
       try {
         const full = path.resolve(p);
         const st = fs.statSync(full);
@@ -731,4 +731,51 @@ export class Store {
   exportFileName(id: number): string {
     return this.exportName(id);
   }
+}
+
+// ---------------------------------------------------------------- Apple Mail exports
+
+const isAppleMbox = (dir: string) => /\.mbox$/i.test(dir) && fs.existsSync(path.join(dir, "mbox")) && fs.statSync(path.join(dir, "mbox")).isFile();
+
+/**
+ * Apple Mail exports each mailbox as a "Name.mbox" package holding a file called "mbox", and an
+ * export of several mailboxes as a folder of them (nested for sub-mailboxes). Those are replaced
+ * by the mbox files inside; anything else is passed through unchanged.
+ */
+export function expandMailboxPaths(paths: string[]): string[] {
+  const out: string[] = [];
+  const walk = (dir: string, depth: number, found: string[]) => {
+    if (depth > 8) return;
+    if (isAppleMbox(dir)) found.push(path.join(dir, "mbox"));
+    let entries: fs.Dirent[] = [];
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of entries.sort((a, b) => a.name.localeCompare(b.name))) if (e.isDirectory()) walk(path.join(dir, e.name), depth + 1, found);
+  };
+  for (const p of paths) {
+    let dir = false;
+    try {
+      dir = fs.statSync(p).isDirectory();
+    } catch {
+      /* passed through; addSources reports it */
+    }
+    if (!dir) {
+      out.push(p);
+      continue;
+    }
+    const found: string[] = [];
+    walk(path.resolve(p), 0, found);
+    out.push(...(found.length ? found : [p]));
+  }
+  return out;
+}
+
+/** A source's display name: the file name, or the mailbox name for an Apple Mail export. */
+export function sourceName(p: string): string {
+  const base = path.basename(p);
+  const parent = path.basename(path.dirname(p));
+  return base === "mbox" && /\.mbox$/i.test(parent) ? parent.replace(/\.mbox$/i, "") : base;
 }

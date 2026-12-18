@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer, webUtils } from "electron";
 
-const EVENTS = new Set(["progress", "sources-changed", "export-progress", "app-error", "contacts-progress", "ai-event"]);
+const EVENTS = new Set(["progress", "sources-changed", "export-progress", "app-error", "contacts-progress", "ai-event", "menu"]);
 
 contextBridge.exposeInMainWorld("bridge", {
   async call(name: string, ...args: unknown[]): Promise<unknown> {

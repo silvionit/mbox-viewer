@@ -3,7 +3,7 @@ import type { AiChat, AiJob, AiMessage, AiProvider, AiSettings } from "../../sha
 import { api } from "./api";
 import { Markdown } from "./Markdown";
 import { Icon, Menu } from "./ui";
-import { num, shortDate } from "./util";
+import { num, revealLabel, shortDate } from "./util";
 
 export type PanelMode = "collapsed" | "open" | "expanded";
 
@@ -310,7 +310,7 @@ function MessageItem({
             <Icon name="file" />
             <span>{m.text}</span>
           </button>
-          <button className="icon-btn" title="Show in folder" onClick={() => api.aiOpenFile(p, true).catch(fail)}>
+          <button className="icon-btn" title={revealLabel} onClick={() => api.aiOpenFile(p, true).catch(fail)}>
             <Icon name="folderOpen" />
           </button>
         </div>

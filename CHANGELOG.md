@@ -5,6 +5,14 @@ go; `npm run release` turns that heading into the new version.
 
 ## Unreleased
 
+- **Mac version** (Apple silicon and Intel, macOS 12 or later), as a `.dmg`. Not notarised by
+  Apple: the first launch needs Open Anyway in System Settings → Privacy & Security.
+- Mac menu bar with Settings (⌘,), Add Mailbox (⌘O), Ask AI and the usual Edit commands; ⌘ in place
+  of Ctrl for find, select all and multi-select.
+- Apple Mail exports: a `.mbox` package, or a folder of them, adds each mailbox by its name.
+- Double-clicking a `.mbox` file on a Mac, or dropping it on the Dock icon, adds it.
+- Claude Code is found in its usual Mac locations, and the Claude desktop connector works on a Mac.
+
 ## 0.2.0 — 2026-12-18
 
 - **AI panel** beside the reading pane: ask questions about the archive and get answers with links

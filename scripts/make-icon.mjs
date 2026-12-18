@@ -33,24 +33,29 @@ function sample(x, y) {
   return TEAL;
 }
 
-const px = Buffer.alloc(S * S * 4);
-for (let y = 0; y < S; y++) {
-  for (let x = 0; x < S; x++) {
-    let r = 0, g = 0, b = 0, a = 0;
-    for (let sy = 0; sy < SS; sy++) {
-      for (let sx = 0; sx < SS; sx++) {
-        const c = sample(x + (sx + 0.5) / SS, y + (sy + 0.5) / SS);
-        if (c) {
-          r += c[0]; g += c[1]; b += c[2]; a++;
+// Renders the 256-unit drawing at `size` pixels, inset by `pad` pixels on each side.
+function render(size, pad = 0) {
+  const scale = 256 / (size - 2 * pad);
+  const px = Buffer.alloc(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      let r = 0, g = 0, b = 0, a = 0;
+      for (let sy = 0; sy < SS; sy++) {
+        for (let sx = 0; sx < SS; sx++) {
+          const c = sample((x - pad + (sx + 0.5) / SS) * scale, (y - pad + (sy + 0.5) / SS) * scale);
+          if (c) {
+            r += c[0]; g += c[1]; b += c[2]; a++;
+          }
         }
       }
-    }
-    const i = (y * S + x) * 4;
-    if (a) {
-      px[i] = Math.round(r / a); px[i + 1] = Math.round(g / a); px[i + 2] = Math.round(b / a);
-      px[i + 3] = Math.round((a / (SS * SS)) * 255);
+      const i = (y * size + x) * 4;
+      if (a) {
+        px[i] = Math.round(r / a); px[i + 1] = Math.round(g / a); px[i + 2] = Math.round(b / a);
+        px[i + 3] = Math.round((a / (SS * SS)) * 255);
+      }
     }
   }
+  return px;
 }
 
 const crcTable = Array.from({ length: 256 }, (_, n) => {
@@ -72,19 +77,26 @@ const chunk = (type, data) => {
   return Buffer.concat([len, body, sum]);
 };
 
-const raw = Buffer.alloc((S * 4 + 1) * S);
-for (let y = 0; y < S; y++) px.copy(raw, y * (S * 4 + 1) + 1, y * S * 4, (y + 1) * S * 4);
-const ihdr = Buffer.alloc(13);
-ihdr.writeUInt32BE(S, 0);
-ihdr.writeUInt32BE(S, 4);
-ihdr[8] = 8;
-ihdr[9] = 6;
-const png = Buffer.concat([
-  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-  chunk("IHDR", ihdr),
-  chunk("IDAT", zlib.deflateSync(raw, { level: 9 })),
-  chunk("IEND", Buffer.alloc(0)),
-]);
+function encodePng(px, size) {
+  const raw = Buffer.alloc((size * 4 + 1) * size);
+  for (let y = 0; y < size; y++) px.copy(raw, y * (size * 4 + 1) + 1, y * size * 4, (y + 1) * size * 4);
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(size, 0);
+  ihdr.writeUInt32BE(size, 4);
+  ihdr[8] = 8;
+  ihdr[9] = 6;
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk("IHDR", ihdr),
+    chunk("IDAT", zlib.deflateSync(raw, { level: 9 })),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+}
+
+const png = encodePng(render(S), S);
+// The Mac icon follows Apple's grid: the tile is 824 of 1024 pixels, centred, so it lines up with
+// other apps in the Dock. electron-builder turns this into the .icns file.
+const macPng = encodePng(render(1024, 100), 1024);
 
 const ico = Buffer.alloc(22);
 ico.writeUInt16LE(1, 2); // type: icon
@@ -99,4 +111,5 @@ ico.writeUInt32LE(22, 18);
 fs.mkdirSync("build", { recursive: true });
 fs.writeFileSync("build/icon.png", png);
 fs.writeFileSync("build/icon.ico", Buffer.concat([ico, png]));
-console.log("build/icon.ico", png.length, "bytes");
+fs.writeFileSync("build/icon-mac.png", macPng);
+console.log("build/icon.ico", png.length, "bytes; build/icon-mac.png", macPng.length, "bytes");
